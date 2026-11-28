@@ -8,7 +8,10 @@ const twitterImage='https://pbs.twimg.com/';
 // 2 bits were the same photo (one distinct pair at 1 bit) and all 16 at 3 bits were; 4 bits stay in the review queue (owner's choice).
 // Instagram copies are hidden automatically within 7 bits:
 // on production (2026-11-18, Cloudflare's 680px shrink) the 17 real copies were 0-5 and 7, and the closest different photo was 11 away.
-const nearX=4,autoX=3,nearInstagram=7,ratioTolerance=.02;
+// Video thumbnails pair only with video thumbnails from posts within 3 days: on production (2026-11-29) all 16 such pairs within 6 bits
+// were the same video and the next were 11+ apart, while without the window two fansign videos 20 days apart came within 5.
+const nearX=4,autoX=3,nearInstagram=7,ratioTolerance=.02,videoWindowMs=3*86400_000;
+const videoKinds="('video','gif')";
 function dhashOf({width,height,data}){
  const lum=(x,y)=>{const i=(Math.min(height-1,Math.floor(y*height/8))*width+Math.min(width-1,Math.floor(x*width/9)))*4;return data[i]*.299+data[i+1]*.587+data[i+2]*.114;};
  let dhash=0n;for(let y=0;y<8;y++)for(let x=0;x<8;x++)dhash=(dhash<<1n)|BigInt(lum(x,y)>lum(x+1,y));
@@ -16,6 +19,11 @@ function dhashOf({width,height,data}){
 }
 const closest=(candidates,fp,limit)=>{let best=null;for(const f of candidates){if(Math.abs(f.width/f.height-fp.width/fp.height)>=ratioTolerance)continue;const distance=hamming(f.dhash,fp.dhash);if(distance<=limit&&(!best||distance<best.distance))best={...f,distance};}return best;};
 const matchEvidence=(instagram,x,distance)=>JSON.stringify({schemaVersion:1,origin:'instagram_auto_match',generatedAt:new Date().toISOString(),leftImageUrl:instagram.url,rightImageUrl:x.url,algorithm:'dhash',algorithmVersion:'dhash-luma-9x8-v1',hashBits:64,distance,threshold:nearInstagram,aspectRatioTolerance:ratioTolerance,leftWidth:instagram.width,leftHeight:instagram.height,rightWidth:x.width,rightHeight:x.height,leftDhash:instagram.dhash,rightDhash:x.dhash,rightHash:x.hash});
+const fingerprintRow=(DB,url,fp,near)=>{
+ const evidence=near?JSON.stringify({schemaVersion:1,origin:'candidate_generation',generatedAt:new Date().toISOString(),leftImageUrl:url,rightImageUrl:near.url,algorithm:'dhash',algorithmVersion:'dhash-luma-9x8-v1',hashBits:64,sampleWidth:9,sampleHeight:8,distance:hamming(fp.dhash,near.dhash),threshold:nearX,aspectRatioTolerance:ratioTolerance,leftAspectRatio:fp.width/fp.height,rightAspectRatio:near.width/near.height,leftWidth:fp.width,leftHeight:fp.height,rightWidth:near.width,rightHeight:near.height,leftDhash:fp.dhash,rightDhash:near.dhash,leftHash:fp.hash,rightHash:near.hash}):null;
+ return DB.prepare('INSERT INTO x_fingerprints(url,hash,dhash,width,height,near_url,candidate_metadata_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET hash=excluded.hash,dhash=excluded.dhash,width=excluded.width,height=excluded.height,near_url=excluded.near_url,candidate_metadata_json=excluded.candidate_metadata_json,error=NULL').bind(url,fp.hash,fp.dhash,fp.width,fp.height,near?.url??null,evidence);
+};
+const failedRow=(DB,url)=>DB.prepare("INSERT INTO x_fingerprints(url,error,next_check) VALUES(?,'image_check_failed',unixepoch()+86400) ON CONFLICT(url) DO UPDATE SET error=excluded.error,next_check=excluded.next_check").bind(url);
 // Instagram's signed addresses cannot be resized, so the Images binding shrinks the photo to X's 680px "small" size before decoding:
 // large and WebP photos are compared too, and both sides are hashed at the same size.
 export async function instagramDhash(url,images){
@@ -28,7 +36,7 @@ export async function instagramDhash(url,images){
  return {dhash:dhashOf(decoded),width:decoded.width,height:decoded.height};
 }
 export async function fingerprint(url){
- const u=new URL(url);const instagram=instagramImage(u);if(!instagram&&(u.origin!=='https://pbs.twimg.com'||!u.pathname.startsWith('/media/')))throw Error('unsupported_image');
+ const u=new URL(url);const instagram=instagramImage(u);if(!instagram&&(u.origin!=='https://pbs.twimg.com'||!/^\/(media|amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//.test(u.pathname)))throw Error('unsupported_image');
  if(!instagram)u.searchParams.set('name','orig');
  const original=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(15000)});
  if(!original.ok)throw Error('original_http_'+original.status);
@@ -72,16 +80,15 @@ export async function maintainX(env){
   // Photos awaiting Instagram review are hashed first, then other Instagram photos, then X.
   const image=await DB.prepare("SELECT url FROM (SELECT DISTINCT m.value AS url,p.status!='pending' AS priority FROM instagram_review p,json_each(CASE WHEN COALESCE(json_array_length(p.data,'$.images'),0)>0 THEN json_extract(p.data,'$.images') ELSE json_array(json_extract(p.data,'$.image')) END) m WHERE p.status IN ('kept','pending','held') AND m.value IS NOT NULL UNION ALL SELECT DISTINCT json_extract(m.value,'$.previewUrl') AS url,2 AS priority FROM posts p,json_each(p.data,'$.media') m WHERE json_extract(m.value,'$.kind')='image' AND json_extract(m.value,'$.previewUrl') LIKE 'https://pbs.twimg.com/media/%') images LEFT JOIN x_fingerprints f USING(url) WHERE f.url IS NULL OR (f.hash IS NULL AND f.next_check<=unixepoch()) ORDER BY priority LIMIT 1").first();
   if(image){try{
-   const fp=await fingerprint(image.url);const all=await DB.prepare('SELECT url,hash,confirmed_hash,dhash,width,height FROM x_fingerprints WHERE dhash IS NOT NULL AND hash!=?').bind(fp.hash).all();
+   const fp=await fingerprint(image.url);const all=await DB.prepare(`SELECT url,hash,confirmed_hash,dhash,width,height FROM x_fingerprints WHERE dhash IS NOT NULL AND hash!=? AND url NOT IN (SELECT url FROM x_review_media WHERE kind IN ${videoKinds} AND url IS NOT NULL)`).bind(fp.hash).all();
    // Review candidates stay X-to-X; Instagram rows are only ever hidden against X.
    const near=fp.dhash&&all.results.find(f=>f.url.startsWith(twitterImage)&&Math.abs(f.width/f.height-fp.width/fp.height)<ratioTolerance&&hamming(f.dhash,fp.dhash)<=nearX);
    // An X photo collected after its Instagram copy: hide the copies that were waiting without a match, if the feed shows that X photo.
    const copies=fp.dhash?all.results.filter(copy=>!copy.url.startsWith(twitterImage)&&!copy.confirmed_hash).map(copy=>({copy,match:closest([copy],fp,nearInstagram)})).filter(c=>c.match):[];
    if(copies.length&&await DB.prepare("SELECT 1 FROM x_eligible p,json_each(p.data,'$.media') m WHERE json_extract(m.value,'$.previewUrl')=? LIMIT 1").bind(image.url).first())
     for(const {copy,match} of copies)statements.push(DB.prepare('UPDATE x_fingerprints SET confirmed_hash=?,candidate_metadata_json=? WHERE url=? AND confirmed_hash IS NULL').bind(fp.hash,matchEvidence(copy,{url:image.url,...fp},match.distance),copy.url));
-   const evidence=near?JSON.stringify({schemaVersion:1,origin:'candidate_generation',generatedAt:new Date().toISOString(),leftImageUrl:image.url,rightImageUrl:near.url,algorithm:'dhash',algorithmVersion:'dhash-luma-9x8-v1',hashBits:64,sampleWidth:9,sampleHeight:8,distance:hamming(fp.dhash,near.dhash),threshold:nearX,aspectRatioTolerance:ratioTolerance,leftAspectRatio:fp.width/fp.height,rightAspectRatio:near.width/near.height,leftWidth:fp.width,leftHeight:fp.height,rightWidth:near.width,rightHeight:near.height,leftDhash:fp.dhash,rightDhash:near.dhash,leftHash:fp.hash,rightHash:near.hash}):null;
-   statements.push(DB.prepare('INSERT INTO x_fingerprints(url,hash,dhash,width,height,near_url,candidate_metadata_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET hash=excluded.hash,dhash=excluded.dhash,width=excluded.width,height=excluded.height,near_url=excluded.near_url,candidate_metadata_json=excluded.candidate_metadata_json,error=NULL').bind(image.url,fp.hash,fp.dhash,fp.width,fp.height,near?.url??null,evidence));
-  }catch{statements.push(DB.prepare("INSERT INTO x_fingerprints(url,error,next_check) VALUES(?,'image_check_failed',unixepoch()+86400) ON CONFLICT(url) DO UPDATE SET error=excluded.error,next_check=excluded.next_check").bind(image.url));}}
+   statements.push(fingerprintRow(DB,image.url,fp,near));
+  }catch{statements.push(failedRow(DB,image.url));}}
   else{
    // With nothing new to hash, compare one Instagram photo against X: one awaiting review first, so the review card can show the match, then a shown one.
    // A match on a pending or held photo only labels it; the feed drops it once kept. The display alias is fetched when the stored address has a newer rendition.
@@ -96,7 +103,7 @@ export async function maintainX(env){
      const fp=await instagramDhash(photo.fetch_url,env.IMAGES);
      // Only X photos in posts the feed shows (x_eligible, as x_photo_rows): a hand-hidden post's copy would hide nothing.
      // ponytail: a shown post hidden later lets its Instagram copies back without rematching; add a rematch if that shows up.
-     const shown=(await DB.prepare("SELECT DISTINCT f.url,COALESCE(f.confirmed_hash,f.hash) AS hash,f.dhash,f.width,f.height FROM x_eligible p,json_each(p.data,'$.media') m JOIN x_fingerprints f ON f.url=json_extract(m.value,'$.previewUrl') WHERE f.dhash IS NOT NULL AND f.hash IS NOT NULL AND f.url LIKE 'https://pbs.twimg.com/%'").all()).results;
+     const shown=(await DB.prepare("SELECT DISTINCT f.url,COALESCE(f.confirmed_hash,f.hash) AS hash,f.dhash,f.width,f.height FROM x_eligible p,json_each(p.data,'$.media') m JOIN x_fingerprints f ON f.url=json_extract(m.value,'$.previewUrl') WHERE json_extract(m.value,'$.kind')='image' AND f.dhash IS NOT NULL AND f.hash IS NOT NULL AND f.url LIKE 'https://pbs.twimg.com/%'").all()).results;
      const match=closest(shown,fp,nearInstagram);
      statements.push(DB.prepare('UPDATE x_fingerprints SET dhash=?,width=?,height=?,error=NULL,confirmed_hash=COALESCE(?,confirmed_hash),candidate_metadata_json=COALESCE(?,candidate_metadata_json) WHERE url=?').bind(fp.dhash,fp.width,fp.height,match?.hash??null,match?matchEvidence({url:photo.url,...fp},match,match.distance):null,photo.url));
     }catch(error){
@@ -105,6 +112,16 @@ export async function maintainX(env){
     }
    }
   }
+  // One video thumbnail per run on top of the step above, newest first, so the video backlog holds up neither photos nor Instagram.
+  const video=await DB.prepare(`SELECT m.url FROM x_review_media m JOIN x_review_posts p ON p.id=m.post_id LEFT JOIN x_fingerprints f ON f.url=m.url
+   WHERE m.kind IN ${videoKinds} AND m.url LIKE 'https://pbs.twimg.com/%' AND (f.url IS NULL OR (f.hash IS NULL AND f.next_check<=unixepoch())) ORDER BY p.published_ms DESC LIMIT 1`).first();
+  if(video){try{
+   const fp=await fingerprint(video.url);
+   const others=(await DB.prepare(`SELECT DISTINCT f.url,f.hash,f.dhash,f.width,f.height FROM x_review_media own JOIN x_review_posts op ON op.id=own.post_id
+    JOIN x_review_posts p ON p.published_ms BETWEEN op.published_ms-? AND op.published_ms+? JOIN x_review_media m ON m.post_id=p.id AND m.kind IN ${videoKinds}
+    JOIN x_fingerprints f ON f.url=m.url WHERE own.url=? AND f.dhash IS NOT NULL AND f.hash!=?`).bind(videoWindowMs,videoWindowMs,video.url,fp.hash).all()).results;
+   statements.push(fingerprintRow(DB,video.url,fp,closest(others,fp,nearX)));
+  }catch{statements.push(failedRow(DB,video.url));}}
   const candidate=await DB.prepare('SELECT p.id,p.data FROM posts p LEFT JOIN x_quality q ON q.post_id=p.id WHERE COALESCE(q.next_check,0)<=unixepoch() ORDER BY COALESCE(q.next_check,0),p.id LIMIT 1').first();
   if(candidate){let state='retry',nextDueAt=null;try{state=await checkOriginal(JSON.parse(candidate.data),DB);}catch(error){if(error instanceof ProviderCooldownError)nextDueAt=error.nextDueAt;}
    if(nextDueAt!==null)statements.push(DB.prepare('INSERT INTO x_quality(post_id,next_check) VALUES(?,?) ON CONFLICT(post_id) DO UPDATE SET next_check=MAX(x_quality.next_check,excluded.next_check)').bind(candidate.id,nextDueAt));
@@ -117,13 +134,13 @@ export async function maintainX(env){
 // One open review pair per run goes through the review button's path, so it is audited and "묶음 해제" undoes it.
 // ponytail: a pair that keeps failing is retried every run before the next one; skip-listing waits until that shows up.
 async function autoMergeX(DB){
- const pairs=(await DB.prepare(`SELECT a.url AS left_url,b.url AS right_url,a.dhash AS left_dhash,b.dhash AS right_dhash FROM x_fingerprints a INDEXED BY x_review_near_url CROSS JOIN x_fingerprints b ON b.url=a.near_url
+ const pairs=(await DB.prepare(`SELECT a.url AS left_url,b.url AS right_url,a.dhash AS left_dhash,b.dhash AS right_dhash,EXISTS(SELECT 1 FROM x_review_media v WHERE v.url=a.url AND v.kind IN ${videoKinds}) AS video FROM x_fingerprints a INDEXED BY x_review_near_url CROSS JOIN x_fingerprints b ON b.url=a.near_url
   WHERE a.near_url IS NOT NULL AND a.hash IS NOT NULL AND b.hash IS NOT NULL AND a.dhash IS NOT NULL AND b.dhash IS NOT NULL AND COALESCE(a.confirmed_hash,a.hash)!=COALESCE(b.confirmed_hash,b.hash)
    AND NOT EXISTS(SELECT 1 FROM x_photo_differences d WHERE d.left_url=min(a.url,b.url) AND d.right_url=max(a.url,b.url))`).all()).results;
  const control=await DB.prepare('SELECT revision FROM x_group_control WHERE id=1').first();
  for(const pair of pairs){
   const distance=hamming(pair.left_dhash,pair.right_dhash);if(distance>autoX)continue;
-  try{await decidePhotos(DB,{action:'merge',left:pair.left_url,right:pair.right_url,groupRevision:control.revision,requestId:crypto.randomUUID(),reasonCode:'DUPLICATE_IMAGE',note:`사진 차이값 ${distance} (${autoX} 이하 자동)`},{id:'자동 판정'});return;}
+  try{await decidePhotos(DB,{action:'merge',left:pair.left_url,right:pair.right_url,groupRevision:control.revision,requestId:crypto.randomUUID(),reasonCode:'DUPLICATE_IMAGE',note:`${pair.video?'영상 썸네일':'사진'} 차이값 ${distance} (${autoX} 이하 자동)`},{id:'자동 판정'});return;}
   catch(error){console.log(JSON.stringify({event:'x_auto_merge',status:'failed',error:String(error?.message).slice(0,100)}));}
  }
 }

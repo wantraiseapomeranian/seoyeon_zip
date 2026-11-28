@@ -8,13 +8,13 @@ const classification=`WITH
   WHERE COALESCE(q.availability,'unknown')!='missing' AND COALESCE(q.decision,'auto')!='hidden'
    AND (q.decision='visible' OR p.moderation_present=0)
  ),
- -- Same order as x_photo_rows (0036): the official account's copy first, then the smallest post ID.
+ -- Same order and media kinds as x_photo_rows (0036, 0037): the official account's copy first, then the smallest post ID.
  visible AS MATERIALIZED (
   SELECT e.id FROM eligible e WHERE EXISTS(
-   SELECT 1 FROM x_review_media m LEFT JOIN x_fingerprints f ON f.url=m.url AND m.kind='image'
+   SELECT 1 FROM x_review_media m LEFT JOIN x_fingerprints f ON f.url=m.url AND m.kind IN ('image','video','gif')
    WHERE m.post_id=e.id AND (COALESCE(f.confirmed_hash,f.hash) IS NULL OR NOT EXISTS(
     SELECT 1 FROM x_fingerprints other INDEXED BY x_review_effective_hash
-    CROSS JOIN x_review_media b INDEXED BY x_review_media_url ON b.url=other.url AND b.kind='image' AND b.post_id!=e.id
+    CROSS JOIN x_review_media b INDEXED BY x_review_media_url ON b.url=other.url AND b.kind IN ('image','video','gif') AND b.post_id!=e.id
     CROSS JOIN eligible earlier ON earlier.id=b.post_id AND (earlier.official>e.official OR (earlier.official=e.official AND b.post_id<e.id))
     WHERE COALESCE(other.confirmed_hash,other.hash)=COALESCE(f.confirmed_hash,f.hash)
    ))
