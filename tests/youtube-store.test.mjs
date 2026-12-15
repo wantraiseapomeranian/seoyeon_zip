@@ -10,3 +10,13 @@ test('metadata refresh preserves review, deduplicates and only regular kept vide
  sqlite.exec("UPDATE youtube_videos SET metadata_fetched_at=0");assert.equal((await DB.prepare('SELECT count(*) n FROM youtube_feed_posts').first()).n,0);
  }finally{sqlite.close();}
 });
+
+test('new videos from namesake channels start excluded; a refresh never changes a decision',async t=>{
+ const {sqlite,DB}=testDatabase();t.after(()=>sqlite.close());
+ const save=(videoId,channelId)=>saveVideoStatement(DB,{videoId,title:'261212 윤서연7 vs 박재현7',channelId,durationSeconds:600}).run();
+ const decision=id=>sqlite.prepare('SELECT decision FROM youtube_videos WHERE video_id=?').get(id).decision;
+ await save('namesake001','UC0sws6Gp7C3R22PrhlpypPA');assert.equal(decision('namesake001'),'excluded');
+ await save('otherchan01','UCaaaaaaaaaaaaaaaaaaaaaa');assert.equal(decision('otherchan01'),'pending');
+ sqlite.exec("UPDATE youtube_videos SET decision='held' WHERE video_id='namesake001'");
+ await save('namesake001','UC0sws6Gp7C3R22PrhlpypPA');assert.equal(decision('namesake001'),'held');
+});
