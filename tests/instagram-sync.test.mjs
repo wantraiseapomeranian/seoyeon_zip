@@ -4,7 +4,7 @@ import {testDatabase} from './helpers/d1.mjs';
 import {syncInstagram} from '../src/instagram-sync.mjs';
 import worker from '../src/worker.mjs';
 const task='Task123',run='Run123',dataset='Data123';
-const rows=Array.from({length:12},(_,i)=>({shortCode:'Post_'+String(i).padStart(3,'0'),type:'Video',productType:'clips',displayUrl:'https://scontent.cdninstagram.com/'+i+'.jpg'}));
+const rows=Array.from({length:12},(_,i)=>({shortCode:'Post_'+String(i).padStart(3,'0'),type:'Video',productType:'clips',caption:'#윤서연',displayUrl:'https://scontent.cdninstagram.com/'+i+'.jpg'}));
 function setup(){const {sqlite,DB}=testDatabase();return {sqlite,DB,env:{DB,APIFY_TOKEN:'test-token',APIFY_TASK_ID:task,APIFY_SYNC_ENABLED:'true'}};}
 function fake({bad=false,fail=false}={}){return async(url,options)=>{assert.equal(options.method,'GET');assert.equal(options.headers.Authorization,'Bearer test-token');assert.ok(!String(url).includes('test-token'));const u=new URL(url);if(u.pathname.includes('actor-tasks'))return Response.json({data:{items:[{id:run,status:'SUCCEEDED',defaultDatasetId:dataset,finishedAt:'2026-09-10T00:00:00Z'}]}});if(!u.pathname.endsWith('/items'))return Response.json({data:{id:dataset,itemCount:rows.length}});if(fail)return new Response('',{status:503});const offset=Number(u.searchParams.get('offset'));return Response.json(bad?[{error:'failure'}]:rows.slice(offset,offset+10));};}
 

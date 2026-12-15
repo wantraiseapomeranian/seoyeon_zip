@@ -41,3 +41,28 @@ test('imports all safe carousel images and keeps them during summary-only reimpo
  let data=await (await handleApi(req(''),{DB})).json();assert.equal(data.items[0].images.length,2);
  await handleApi(req('/import',[record]),{DB});data=await (await handleApi(req(''),{DB})).json();assert.equal(data.items[0].images.length,2);sqlite.close();
 });
+
+test('new posts that never name Seoyeon start excluded; everything else starts pending',async t=>{
+ const {sqlite,DB}=testDatabase();t.after(()=>sqlite.close());
+ const captions={tagged_1:'#트리플에스 #윤서연',inbody_1:'트리플에스 서연님 메이크업',joined_1:'#트리플에스서연',roman_1:'tripleS Seo Yeon',kana_1:'#ソヨン',
+  advert_1:'더샘 트리플 팟 컨실러 #올영세일',member_1:'트리플에스 김채연 #tripleS',blank_1:undefined};
+ assert.equal((await handleApi(req('/import',Object.entries(captions).map(([shortCode,caption])=>({...record,shortCode,caption}))),{DB})).status,200);
+ const status=Object.fromEntries(sqlite.prepare('SELECT code,status FROM instagram_review').all().map(r=>[r.code,r.status]));
+ assert.deepEqual(status,{tagged_1:'pending',inbody_1:'pending',joined_1:'pending',roman_1:'pending',kana_1:'pending',advert_1:'excluded',member_1:'excluded',blank_1:'excluded'});
+ assert.equal(sqlite.prepare("SELECT reviewed_at FROM instagram_review WHERE code='advert_1'").get().reviewed_at,null);
+});
+
+test('an automatic exclusion can be reversed and reimport keeps the decision',async t=>{
+ const {sqlite,DB}=testDatabase();t.after(()=>sqlite.close());
+ const post={...record,caption:'끝에 진짜 예쁜사람 나옴'},status=()=>sqlite.prepare('SELECT status FROM instagram_review').get().status;
+ await handleApi(req('/import',[post]),{DB});assert.equal(status(),'excluded');
+ assert.equal((await handleApi(req('/Example_123',{status:'kept',revision:0}),{DB})).status,200);
+ await handleApi(req('/import',[post]),{DB});assert.equal(status(),'kept');
+});
+
+test('a manually registered post is not hidden by an automatic exclusion',async t=>{
+ const {sqlite,DB}=testDatabase();t.after(()=>sqlite.close());
+ sqlite.prepare('INSERT INTO manual_posts(id,canonical_url,data,created_at) VALUES(?,?,?,?)').run('manual:ig:Example_123','https://www.instagram.com/p/Example_123/','{}','2026-12-15');
+ await handleApi(req('/import',[{...record,caption:'이름 없는 글'}]),{DB});
+ assert.equal(sqlite.prepare('SELECT status FROM instagram_review').get().status,'pending');
+});

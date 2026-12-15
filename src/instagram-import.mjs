@@ -55,6 +55,9 @@ export function normalize(p) {
     mediaCount:Number.isSafeInteger(p.mediaCount??p.childPosts?.length)?Math.max(1,Math.min(100,p.mediaCount??p.childPosts.length)):1};
 }
 
+// Instagram's hashtag search also returns loose matches such as "트리플 컨실러" ads. Any spelling inside a longer
+// word counts (서연님, 트리플에스서연), unlike matchesSeoyeon.
+const namesSeoyeon=caption=>/서연|seo\s?yeon|ソヨン/i.test(caption.normalize('NFKC'));
 export async function importInstagram(DB,input,{before=[],after=[]}={}){
     if(!Array.isArray(input)||!input.length||input.length>100)invalid();const rawByCode=new Map(input.map(p=>[p?.shortCode??p?.code,p]));const posts=[...rawByCode.values()].map(normalize);
     const now=new Date().toISOString(),snapshots=new Map();
@@ -71,11 +74,12 @@ export async function importInstagram(DB,input,{before=[],after=[]}={}){
       p.contentKind=instagramKind(p);
     }
     // Re-import enriches metadata but never resets a manual decision or its revision.
+    // New posts without her name start excluded, except manually registered ones: the feed follows this row over the manual card.
     const guards=posts.map(p=>({p,token:crypto.randomUUID(),snapshot:snapshots.get(p.code)}));
     try{await DB.batch([
       ...before,
       ...guards.map(({p,token,snapshot})=>DB.prepare('INSERT INTO commit_guard(token,ok) SELECT ?,CASE WHEN (SELECT data FROM instagram_review WHERE code=?) IS ? THEN 1 ELSE 0 END').bind(token,p.code,snapshot)),
-      ...posts.map(p=>DB.prepare('INSERT INTO instagram_review(code,data,imported_at) VALUES(?,?,?) ON CONFLICT(code) DO UPDATE SET data=excluded.data').bind(p.code,JSON.stringify(p),now)),
+      ...posts.map(p=>DB.prepare("INSERT INTO instagram_review(code,data,imported_at,status) VALUES(?1,?2,?3,CASE WHEN ?4 OR EXISTS(SELECT 1 FROM manual_posts WHERE id='manual:ig:'||?1) THEN 'pending' ELSE 'excluded' END) ON CONFLICT(code) DO UPDATE SET data=excluded.data").bind(p.code,JSON.stringify(p),now,Number(namesSeoyeon(p.caption)))),
       ...guards.map(({token})=>DB.prepare('DELETE FROM commit_guard WHERE token=?').bind(token)),...after
     ]);}catch(error){if(/CHECK constraint failed/i.test(String(error)))throw Object.assign(new Error('review_conflict'),{status:409});throw error;}
 return {imported:posts.length};
