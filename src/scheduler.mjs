@@ -22,7 +22,8 @@ export async function runDueSource(env) {
     // A profile 404 is ambiguous; keep its checkpoint and use its own short backoff.
     const retryNotFound=error.status===404 &&
       ['provider_http_error','provider_json_error'].includes(error.code);
-    const retry=retryNotFound || error.status===429 || (error.status>=500 && error.status<=599) ||
+    // FxEmbed outages also answer live profiles with 403, so it must not park a source for good.
+    const retry=retryNotFound || error.status===403 || error.status===429 || (error.status>=500 && error.status<=599) ||
       ['provider_timeout','provider_network'].includes(error.code);
     const status=retry?'retry':'needs_attention';
     const now=(await env.DB.prepare('SELECT unixepoch() AS now').first()).now;
