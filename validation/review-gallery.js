@@ -55,17 +55,21 @@ window.reviewGallery=function(items,{label='사진',onChange=()=>{},managed=fals
    window.scrollTo(scroll.x,scroll.y);if(root.isConnected)frame.focus({preventScroll:true});
   };
   function show(){
-   const current=++generation,{item}=photos[position],large=el('img');clearTimeout(timer);
+   const current=++generation,{item}=photos[position],large=el('img'),preview=item.originalSrc&&item.originalSrc!==item.src?el('img'):null;clearTimeout(timer);
    large.alt=item.alt??label;large.referrerPolicy='no-referrer';large.draggable=false;large.hidden=true;
    counter.textContent=`${position+1} / ${photos.length}`;back.disabled=position===0;forward.disabled=position===photos.length-1;
    source.hidden=!item.url;if(item.url)source.href=item.url;else source.removeAttribute('href');
-   status.hidden=false;status.textContent='사진을 불러오는 중…';retry.hidden=true;stage.setAttribute('aria-busy','true');stage.replaceChildren(large,status,retry);
-   const failed=()=>{if(current!==generation)return;generation++;clearTimeout(timer);large.hidden=true;large.removeAttribute('src');stage.setAttribute('aria-busy','false');status.hidden=false;status.textContent='사진을 불러오지 못했어요.';retry.hidden=false;};
-   large.onload=()=>{if(current!==generation)return;clearTimeout(timer);large.hidden=false;status.hidden=true;retry.hidden=true;stage.setAttribute('aria-busy','false');const ahead=photos[position+1]?.item;warm(ahead?.originalSrc??ahead?.src);};
-   large.onerror=failed;timer=setTimeout(failed,15000);large.src=item.originalSrc??item.src;
+   status.hidden=false;status.textContent='원본 사진을 불러오는 중…';retry.hidden=true;stage.setAttribute('aria-busy','true');stage.replaceChildren(...preview?[preview]:[],large,status,retry);
+   // The feed already loaded this small photo; it stays underneath until the original covers it.
+   if(preview){preview.alt=large.alt;preview.referrerPolicy='no-referrer';preview.draggable=false;preview.hidden=true;preview.onload=()=>{preview.hidden=false;};preview.src=item.src;}
+   const failed=()=>{if(current!==generation)return;generation++;clearTimeout(timer);large.hidden=true;large.removeAttribute('src');stage.setAttribute('aria-busy','false');status.hidden=false;status.textContent='원본 사진을 불러오지 못했어요.';retry.hidden=false;};
+   large.onload=()=>{if(current!==generation)return;clearTimeout(timer);large.hidden=false;if(preview)preview.alt='';status.hidden=true;retry.hidden=true;stage.setAttribute('aria-busy','false');const ahead=photos[position+1]?.item;warm(ahead?.originalSrc??ahead?.src);};
+   large.onerror=failed;
+   // With the small photo on screen, a slow original keeps downloading instead of being dropped.
+   timer=setTimeout(()=>{if(!preview||preview.hidden)return failed();status.textContent='원본 사진을 받는 데 오래 걸리고 있어요.';retry.hidden=false;},15000);large.src=item.originalSrc??item.src;
   }
   function move(delta){const nextPosition=Math.max(0,Math.min(photos.length-1,position+delta));if(nextPosition===position)return;position=nextPosition;select(photos[position].i);show();if(document.activeElement?.disabled)stage.focus({preventScroll:true});}
-  back.onclick=()=>move(-1);forward.onclick=()=>move(1);retry.onclick=()=>{show();stage.focus({preventScroll:true});};
+  back.onclick=()=>move(-1);forward.onclick=()=>move(1);retry.onclick=()=>{for(const image of stage.querySelectorAll('img'))image.removeAttribute('src');show();stage.focus({preventScroll:true});};
   close.onclick=()=>{dialog.close();finish();};
   dialog.addEventListener('cancel',event=>{event.preventDefault();dialog.close();finish();});dialog.addEventListener('close',finish,{once:true});
   dialog.addEventListener('keydown',event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();move(event.key==='ArrowRight'?1:-1);}});
