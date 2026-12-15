@@ -1,3 +1,12 @@
+// Channels about other people named 윤서연; every video judged so far (297 by 2026-12-15) was excluded.
+export const namesakeChannels=new Set([
+ 'UC0sws6Gp7C3R22PrhlpypPA', // 부산 포켓볼 동호회 레전드
+ 'UC3xVAyfE7F6Ty_TAgSITnZw', // 감성충만(Full of Emotion)
+ 'UCQZjxIr0yRYIS699OoG-KhQ', // Kind World Stories
+ 'UCIVFYAkiAuyJNH90qoFy8VA', // 이연호
+ 'UCI022eovz8jeCARaWP6_DtA', // 정겨운감성트로트
+]);
+
 // Conservative title-only exclusion. Unknown titles and joint appearances stay reviewable.
 export function isClearlyOtherMemberFancam(title){
  if(typeof title!=='string')return false;
