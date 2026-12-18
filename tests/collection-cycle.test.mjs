@@ -23,7 +23,8 @@ test('Retry-After seconds or future HTTP date; bounded fallback for invalid valu
   assert.equal(retryAt(1000,0,'120'),1120);
   const now=1700000000;assert.equal(retryAt(now,0,new Date((now+120)*1000).toUTCString()),now+120);
   assert.equal(retryAt(now,0,'bad'),now+1800);assert.equal(retryAt(now,1,null),now+3600);
-  assert.equal(retryAt(now,9,null),now+21600);assert.equal(retryAt(now,0,'-1'),now+1800);
+  assert.equal(retryAt(now,2,null),now+3600);assert.equal(retryAt(now,9,null),now+3600);
+  assert.equal(retryAt(now,0,'-1'),now+1800);
 });
 
 test('404 retries cap at 30 minutes independently of the rate-limit backoff',()=>{
