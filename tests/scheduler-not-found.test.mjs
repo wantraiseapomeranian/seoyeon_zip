@@ -112,7 +112,7 @@ for(const kind of ['http','json']){
   sqlite.exec("UPDATE collection_state SET next_cursor='saved',cycle_started_at=100,cycle_boundary_at=50,committed_boundary_at=75,pages_in_cycle=4,history_paused=1 WHERE source='Seowoo_0501'");
   t.mock.method(console,'log',()=>{});
   t.mock.method(globalThis,'fetch',async()=>kind==='http'?new Response(null,{status:403}):Response.json({code:403}));
-  for(const [index,delay] of [1800,3600,7200,14400,21600,21600].entries()){
+  for(const [index,delay] of [1800,3600,3600,3600].entries()){
    sqlite.exec('UPDATE collection_state SET next_due_at=0');
    assert.equal((await runDueSource({DB,COLLECTION_ENABLED:'true'})).status,'retry');
    const row=sqlite.prepare("SELECT * FROM collection_state WHERE source='Seowoo_0501'").get();

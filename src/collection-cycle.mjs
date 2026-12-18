@@ -46,8 +46,10 @@ function retryAfterAt(now,retryAfter) {
   return null;
 }
 
+// ponytail: 1h cap. The cron already bounds provider calls (one source per run), so a longer
+// cap only stretches gaps during intermittent outages past the 20-post first page.
 export function retryAt(now,failures,retryAfter) {
-  return retryAfterAt(now,retryAfter) ?? now+Math.min(1800*2**Math.min(failures,4),21600);
+  return retryAfterAt(now,retryAfter) ?? now+(failures>0?3600:1800);
 }
 
 export function notFoundRetryAt(now,failures) {
