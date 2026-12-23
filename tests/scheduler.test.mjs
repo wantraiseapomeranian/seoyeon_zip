@@ -117,3 +117,15 @@ test('page storage failure preserves cursor, records retry, and does not starve 
  const state=sqlite.prepare("SELECT * FROM collection_state WHERE source='Seowoo_0501'").get();assert.equal(state.next_cursor,'keep-me');assert.equal(state.last_success_at,null);assert.equal(state.lease_token,null);assert.equal(state.failures,1);assert.ok(state.next_due_at>state.last_attempt_at);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM posts').get().n,0);
  sqlite.exec('DROP TRIGGER reject_media');assert.equal((await runDueSource({DB,COLLECTION_ENABLED:'true'})).source,'WEV86_');
 });
+test('replies retry runs only for the latest page after history has stopped',async t=>{
+  const {DB,sqlite,enable}=testDatabase();t.after(()=>sqlite.close());enable();t.mock.method(console,'log',()=>{});
+  const fetch=t.mock.method(globalThis,'fetch',async url=>new URL(url).searchParams.has('with_replies')?response():new Response(null,{status:500}));
+  const run=()=>runDueSource({DB,COLLECTION_ENABLED:'true'});
+  // The first page seeds the history cursor, so it must come from the normal timeline.
+  assert.equal((await run()).status,'retry');assert.equal(fetch.mock.callCount(),1);
+  sqlite.exec("UPDATE collection_state SET next_due_at=0,history_paused=1,next_lane='latest',next_cursor='kept',pages_in_cycle=20");
+  assert.equal((await run()).status,'stored');assert.equal(fetch.mock.callCount(),3);
+  const state=sqlite.prepare('SELECT * FROM collection_state WHERE source=?').get('Seowoo_0501');
+  assert.equal(state.next_cursor,'kept');assert.equal(state.failures,0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM posts').get().n,1);
+});

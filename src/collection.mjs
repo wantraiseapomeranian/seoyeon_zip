@@ -64,11 +64,34 @@ export function normalizePage(json, source) {
     traversal:{exhausted:json.cursor.bottom===null,boundaryVerified:false,exhaustionVerified:false} };
 }
 
-export async function fetchPage(handle, cursor = null) {
+// With replies on, the timeline also carries replies to others and other people's posts from the conversation.
+const fromTimeline = (p,handle) => {
+  const same = name => typeof name==='string' && name.toLowerCase()===handle.toLowerCase();
+  return !p?.author?.screen_name || Boolean(p.reposted_by) ||
+    (same(p.author.screen_name) && (!p.replying_to || same(p.replying_to.screen_name)));
+};
+
+// repliesFallback: during FxEmbed outages (issue #2850) with_replies=1 often answers when the normal timeline
+// returns 404/5xx. Callers that keep the cursor must not use it: cursors of the two timelines are not known to be interchangeable.
+export async function fetchPage(handle, cursor = null, {repliesFallback=false}={}) {
+  try { return await requestPage(handle,cursor); }
+  catch(error) {
+    if(!repliesFallback || !(error.status===404 || error.status>=500)) throw error;
+    let page;
+    try { page=await requestPage(handle,cursor,true); }
+    catch(second) { throw second.status===429?second:error; }
+    if(page.kind!=='page' || !Array.isArray(page.json.results) || !page.json.results.length) throw error;
+    return {...page,json:{...page.json,results:page.json.results.filter(p=>fromTimeline(p,handle))},
+      observation:{...page.observation,fallbackFrom:`${error.code}:${error.status}`}};
+  }
+}
+
+async function requestPage(handle, cursor, withReplies = false) {
   if (!handlePattern.test(handle)) throw Error('Invalid handle');
   const url = new URL(`https://api.fxtwitter.com/2/profile/${handle}/statuses`);
   url.searchParams.set('count','10');
   if (cursor) url.searchParams.set('cursor',cursor);
+  if (withReplies) url.searchParams.set('with_replies','1');
   const startedAt = new Date().toISOString();
   const start = performance.now();
   // FxEmbed rejects requests without an identifying User-Agent (HTTP 401).
