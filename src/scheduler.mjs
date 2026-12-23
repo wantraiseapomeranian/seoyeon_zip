@@ -13,7 +13,10 @@ export async function runDueSource(env) {
   let fetched,page;
   try {
     if(!source) throw new ProviderError(null,'unknown_source');
-    fetched=await withProviderRetry(env.DB,()=>fetchPage(source.handle,state.next_lane==='latest'?null:state.next_cursor));
+    const latestPage=state.next_lane==='latest';
+    // Until history stops, the latest page may seed the history cursor, so only the normal timeline is used.
+    fetched=await withProviderRetry(env.DB,()=>fetchPage(source.handle,latestPage?null:state.next_cursor,
+      {repliesFallback:latestPage&&state.history_paused===1}));
     if(fetched.kind==='not-modified') throw new ProviderError(204,'unexpected_204');
     try { page=normalizePage(fetched.json,source); }
     catch { throw new ProviderError(null,'provider_schema'); }

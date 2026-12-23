@@ -23,7 +23,8 @@ for(const kind of ['http','json']){
    if(attempt<7)sqlite.exec('UPDATE collection_state SET next_due_at=0');
   }
   assert.equal((await runDueSource({DB,COLLECTION_ENABLED:'true'})).status,'idle');
-  assert.equal(fetch.mock.callCount(),7);
+  // Each attempt asks the normal timeline, then once with replies.
+  assert.equal(fetch.mock.callCount(),14);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM posts').get().n,0);
  });
 }
