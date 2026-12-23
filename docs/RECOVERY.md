@@ -1,6 +1,6 @@
 # DB 복구 절차와 격리 훈련
 
-최종 확인: 2026-10-02. 운영 대상은 `wrangler.jsonc`의 `seoyeon-zip-validation`이다. 실제 운영 DB 복원·덮어쓰기는 별도 사용자 요청 후 진행한다.
+최종 확인: 2026-12-23. 운영 대상은 `wrangler.jsonc`의 `seoyeon-zip-validation`이다. 실제 운영 DB 복원·덮어쓰기는 별도 사용자 요청 후 진행한다.
 
 ## 복구할 수 있는 범위
 
@@ -32,6 +32,12 @@ node scripts/verify-recovery.mjs .local/recovery/export.sql .local/recovery/new-
 - X 수집 상태별 건수는 후속 조회 때 달랐다. export와 조회 사이 예약 수집에 따른 변동이며 사본의 구조·해시 검증과 별도로 기록한다.
 - 첫 SELECT 시도는 Wrangler `--file`의 import 경로로 전달됐으며 compound SELECT 오류로 실패했다. 입력에는 SELECT만 있었다. 이후 단순 집계 SELECT의 query 경로로 위 비교를 완료했다.
 - 이는 로컬 SQLite 복구 시간이다. 운영 D1 복원, Worker 재연결, 실제 서비스 복구 시간(RTO) 또는 최대 손실 시간(RPO)을 보장하지 않는다. export 이후 새 변경은 사본에 없다.
+
+## 2026-12-23 훈련 결과
+
+- export 05:54:51–05:55:08 UTC(명령 전체 17초), 44,631,551 bytes. 같은 export를 새 로컬 사본 두 개에 복원해 manifest(전체 테이블·schema 해시) 일치, integrity 정상/FK 위반 0, 39개 테이블, 복원·해시 약 9초.
+- posts 4,080, media 7,411, Instagram 판정 642, YouTube 1,091, 감사 기록 1,022+1,054, migration 37.
+- export와 manifest만 Git 제외 로컬 폴더에 보관하고 사본 DB는 지웠다. 정기 백업과 다른 장치 복제는 없다. 운영 DB와의 행 단위 비교, 운영 복원은 하지 않았다.
 
 ## 장애 발생 시 순서
 
