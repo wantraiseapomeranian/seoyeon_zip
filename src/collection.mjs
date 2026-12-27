@@ -71,9 +71,18 @@ const fromTimeline = (p,handle) => {
     (same(p.author.screen_name) && (!p.replying_to || same(p.replying_to.screen_name)));
 };
 
+// Newest-first pages put a pinned post on top, and a repost carries the original's date, so only the last own post dates the page.
+export function lastOwnPostAt(results,handle) {
+  const own=results.findLast(p=>!p?.reposted_by && p?.author?.screen_name?.toLowerCase?.()===handle.toLowerCase());
+  const at=Date.parse(own?.created_at)/1000;
+  return Number.isFinite(at)?at:null;
+}
+
 // repliesFallback: during FxEmbed outages (issue #2850) with_replies=1 often answers when the normal timeline
 // returns 404/5xx. Callers that keep the cursor must not use it: cursors of the two timelines are not known to be interchangeable.
-export async function fetchPage(handle, cursor = null, {repliesFallback=false}={}) {
+// withReplies: continue a page that came from the fallback.
+export async function fetchPage(handle, cursor = null, {repliesFallback=false,withReplies=false}={}) {
+  if(withReplies) return ownTimeline(await requestPage(handle,cursor,true),handle);
   try { return await requestPage(handle,cursor); }
   catch(error) {
     if(!repliesFallback || !(error.status===404 || error.status>=500)) throw error;
@@ -81,9 +90,16 @@ export async function fetchPage(handle, cursor = null, {repliesFallback=false}={
     try { page=await requestPage(handle,cursor,true); }
     catch(second) { throw second.status===429?second:error; }
     if(page.kind!=='page' || !Array.isArray(page.json.results) || !page.json.results.length) throw error;
-    return {...page,json:{...page.json,results:page.json.results.filter(p=>fromTimeline(p,handle))},
+    return {...ownTimeline(page,handle),
       observation:{...page.observation,fallbackFrom:`${error.code}:${error.status}`}};
   }
+}
+
+// lastOwnAt is read before filtering: the account's replies to others still date the page.
+function ownTimeline(page,handle) {
+  if(!Array.isArray(page.json?.results)) return page;
+  return {...page,lastOwnAt:lastOwnPostAt(page.json.results,handle),
+    json:{...page.json,results:page.json.results.filter(p=>fromTimeline(p,handle))}};
 }
 
 async function requestPage(handle, cursor, withReplies = false) {

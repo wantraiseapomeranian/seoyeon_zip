@@ -1,8 +1,43 @@
-import { fetchPage,normalizePage,ProviderError } from './collection.mjs';
+import { fetchPage,normalizePage,lastOwnPostAt,ProviderError } from './collection.mjs';
 import { sources } from './sources.mjs';
 import { startCycle,advanceCycle,advanceLatest,retryAt,notFoundRetryAt } from './collection-cycle.mjs';
 import { acquireDueSource,commitPage,recordFailure } from './collection-state.mjs';
 import { withProviderRetry,ProviderCooldownError } from './provider-retry.mjs';
+
+const CATCH_UP_AFTER=7200;
+// ponytail: two extra pages (about 60 posts in total). On 2026-12-28 that covered about 2.5 days of the busiest source; raise it if 'limited' shows up in runs.
+const CATCH_UP_PAGES=2;
+
+// After a long gap the first page may not reach the last stored one, so posts in between would be lost for good.
+// Older pages are added to the first page and stored in the same commit. A failure never costs the first page.
+async function catchUp(env,source,state,first,now) {
+  const since=state.last_latest_success_at;
+  if(state.next_lane!=='latest' || state.history_paused!==1 || since==null || now-since<CATCH_UP_AFTER) return null;
+  const withReplies=Boolean(first.observation.fallbackFrom);
+  const results=[...first.json.results];
+  let last=first;
+  const reached=()=>{
+    const at=last.lastOwnAt===undefined?lastOwnPostAt(last.json.results,source.handle):last.lastOwnAt;
+    return last.json.cursor.bottom===null || (at!==null && at<=since);
+  };
+  if(reached()) return null;
+  let status='limited',error;
+  for(let i=0;i<CATCH_UP_PAGES;i++) {
+    try {
+      const page=await withProviderRetry(env.DB,()=>fetchPage(source.handle,last.json.cursor.bottom,{withReplies}));
+      if(page.kind!=='page') throw new ProviderError(204,'unexpected_204');
+      try { normalizePage(page.json,source); } catch { throw new ProviderError(null,'provider_schema'); }
+      last=page;
+    } catch(failure) {
+      if(!(failure instanceof ProviderError) && !(failure instanceof ProviderCooldownError)) throw failure;
+      status='failed';error=failure.status==null?failure.code:`${failure.code}:${failure.status}`;break;
+    }
+    if(!last.json.results.length && last.json.cursor.bottom!==null && last.lastOwnAt==null) break;
+    results.push(...last.json.results);
+    if(reached()) { status='reached';break; }
+  }
+  return {status,error,json:{...first.json,results}};
+}
 
 export async function runDueSource(env) {
   if(env.COLLECTION_ENABLED!=='true') return {status:'disabled'};
@@ -10,7 +45,7 @@ export async function runDueSource(env) {
   if(!lease) return {status:'idle'};
   const state=startCycle(lease,lease.db_now);
   const source=sources.find(s=>s.handle===lease.source);
-  let fetched,page;
+  let fetched,page,older;
   try {
     if(!source) throw new ProviderError(null,'unknown_source');
     const latestPage=state.next_lane==='latest';
@@ -20,6 +55,8 @@ export async function runDueSource(env) {
     if(fetched.kind==='not-modified') throw new ProviderError(204,'unexpected_204');
     try { page=normalizePage(fetched.json,source); }
     catch { throw new ProviderError(null,'provider_schema'); }
+    older=await catchUp(env,source,state,fetched,lease.db_now);
+    if(older) page=normalizePage(older.json,source);
   } catch(error) {
     if(!(error instanceof ProviderError) && !(error instanceof ProviderCooldownError)) throw error;
     // A profile 404 is ambiguous; keep its checkpoint and use its own short backoff.
@@ -52,6 +89,8 @@ export async function runDueSource(env) {
   const latest=state.next_lane==='latest';
   const next=latest&&!source.historyOnly?advanceLatest(state,page,now):advanceCycle(state,page,now);
   const stopAfterPage=source.historyOnly&&(next.history_paused===1||next.cycle_started_at===null);
+  // Keep the old mark until the gap is read, so the next successful run tries again.
+  if(older?.status==='failed')next.last_latest_success_at=state.last_latest_success_at;
   if(source.historyOnly)next.next_lane='history';
   // Normalize the entire response, but never persist posts outside the fixed requested range.
   const boundary=latest?0:state.cycle_boundary_at;
@@ -71,6 +110,7 @@ export async function runDueSource(env) {
   }
   const observation={status:'stored',source:lease.source,lane:state.next_lane,received:page.receivedCount,stored:eligible.posts.length,
     cycleStatus:next.catchup_status,...fetched.observation,
+    ...(older?{catchUp:older.status,...(older.error?{catchUpError:older.error}:{})}:{}),
     sqlScope:'page_commit',sqlStatements:results.length,
     rowsRead:results.reduce((n,r)=>n+(r.meta.rows_read??0),0),
     rowsWritten:results.reduce((n,r)=>n+(r.meta.rows_written??0),0)};
