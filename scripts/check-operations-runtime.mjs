@@ -3,7 +3,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {build} from 'esbuild';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 if(process.argv[2]!=='--local')throw Error('Use --local; only a temporary local D1 database is used.');
-const entry=`import {saveInstagramCovers} from './src/instagram-covers.mjs';import worker from './src/worker.mjs';
+const entry=`import {recoverInstagramCovers} from './src/instagram-cover-recovery.mjs';import {saveInstagramCovers} from './src/instagram-covers.mjs';import worker from './src/worker.mjs';
 import {handleOperations,readOperationsState} from './src/operations.mjs';
 import {evaluateOperationsAlerts} from './src/operations-alerts.mjs';
 export default {async fetch(request,env){
@@ -22,6 +22,7 @@ export default {async fetch(request,env){
   }));
  }
  if(new URL(request.url).pathname==='/save-covers')return Response.json(await saveInstagramCovers(env,{fetcher:async()=>new Response(new Uint8Array([255,216,0,128]),{headers:{'Content-Type':'image/jpeg'}})}));
+ if(new URL(request.url).pathname==='/recover-covers')return Response.json(await recoverInstagramCovers({DB:env.DB,APIFY_SYNC_ENABLED:'true',APIFY_TOKEN:'local'},{fetcher:async url=>url.includes('/datasets/')?Response.json([{shortCode:'Cover_2',ownerUsername:'test',type:'Video',displayUrl:'https://s.cdninstagram.com/two.jpg?oe=7fffffff'}]):url.startsWith('https://api.apify.com/')?Response.json({data:{id:'run1',status:'SUCCEEDED',defaultDatasetId:'data1'}}):new Response(new Uint8Array([255,216,1]),{headers:{'Content-Type':'image/jpeg'}})}));
  if(new URL(request.url).pathname.startsWith('/covers/'))return worker.fetch(request,{...env,PUBLIC_FEED_ENABLED:'true'});
  if(new URL(request.url).pathname==='/later')return Response.json(await evaluateOperationsAlerts(env,()=>readOperationsState({...env,COLLECTION_ENABLED:'true'},{details:false}),Date.now()+300000));
  return handleOperations(request,env);
@@ -42,6 +43,13 @@ try{
  await DB.prepare("INSERT INTO instagram_review(code,data,status,imported_at) VALUES('Cover_1',?,'kept','2026-09-22T00:00:00Z')").bind(JSON.stringify({author:'test',images:['https://s.cdninstagram.com/one.jpg?oe='+Math.floor(Date.now()/1000+86400).toString(16)],media:[{kind:'video'}]})).run();
  assert.deepEqual(await (await mf.dispatchFetch('https://local.test/save-covers')).json(),{status:'saved',saved:1,failed:0,removed:0});
  const cover=await mf.dispatchFetch('https://local.test/covers/Cover_1/one.jpg');assert.equal(cover.status,200);assert.deepEqual([...new Uint8Array(await cover.arrayBuffer())],[255,216,0,128]);
+ // An expired cover is recovered by one requested run.
+ await DB.batch([DB.prepare("INSERT INTO instagram_review(code,data,status,imported_at) VALUES('Cover_2',?,'kept','2026-09-22T00:00:00Z')").bind(JSON.stringify({author:'test',images:['https://s.cdninstagram.com/two.jpg?oe=60000000'],media:[{kind:'video'}]})),DB.prepare('INSERT INTO instagram_cover_recovery DEFAULT VALUES')]);
+ const recover=async()=>(await mf.dispatchFetch('https://local.test/recover-covers')).json();
+ assert.deepEqual(await recover(),{status:'waiting',runId:'run1',requested:1});
+ assert.deepEqual(await recover(),{status:'done',runId:'run1',requested:1,returned:1,saved:1,renamed:0,failed:[]});
+ assert.deepEqual(await recover(),{status:'idle'});
+ assert.deepEqual([...new Uint8Array(await (await mf.dispatchFetch('https://local.test/covers/Cover_2/two.jpg')).arrayBuffer())],[255,216,1]);
  await DB.batch([DB.prepare('DELETE FROM instagram_covers'),DB.prepare('DELETE FROM instagram_review')]);
 
  const posts=Array.from({length:100},(_,i)=>({id:'x:'+i,authorHandle:'sample',publishedAt:'2026-09-01T00:00:00Z',caption:'테스트 자료',contentKind:'fansite',canonicalUrl:'https://x.com/sample/status/'+i,media:[]}));

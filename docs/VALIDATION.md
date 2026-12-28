@@ -1677,3 +1677,4 @@ CSS만 수정. 로컬 320/390/1280px 표본 검증에서 28×28px 버튼, 안내
 - 2026-12-28 유튜브 외부 출연의 팬 편집 분리(배포 전): fix/youtube-appearance-fan-edits. 사용자 승인. 새 검사가 기존 코드에서 실패한 뒤 통과. Node 전체와 runtime feed batch·youtube-format·feed-filters·check-youtube 통과.
 - 2026-12-28 유튜브 영상 1건 팬 편집 지정(배포 전): fix/youtube-single-fan-edit. 사용자 지정. 새 검사가 기존 코드에서 실패한 뒤 통과. Node 전체와 runtime feed batch 통과.
 - 2026-12-28 인스타 영상 표지 저장(배포 전): feat/instagram-covers. 새 검사가 구현 전 실패한 뒤 통과. 저장·제공·숨김 즉시 차단·삭제·형식과 크기 거부·비공개 설정 확인. Node 427/427, workerd D1에서 전체 마이그레이션 적용과 이미지 저장·응답 일치 확인. 0039는 새 테이블만 추가한다.
+- 2026-12-29 만료된 인스타 영상 표지 복구 기능(배포 전): feat/instagram-cover-recovery. 새 검사가 구현 전 실패한 뒤 통과. 요청 없이는 조회하지 않음, 요청당 실행 1회, 불확실한 시작의 재실행 방지, 삭제·다른 글·작성자 불일치·숨김 제외 확인. Node 전체와 workerd D1 전체 마이그레이션·복구 흐름 통과. 공급자는 로컬 대역이며 실제 Apify 성공을 뜻하지 않는다. 0040은 새 테이블만 추가한다.
