@@ -71,11 +71,16 @@ try{for(const width of [320,390,768,1280]){
  failFeed=true;await kind.selectOption('other');await page.getByText('목록 조회 실패',{exact:true}).waitFor();failFeed=false;await page.locator('#refresh').click();await count(0);await page.locator('#reset').click();await count(52);
  await pick(platform,'유튜브');await count(1);assert.equal(await media.isVisible(),false);assert.equal(await page.locator('#aux-filters').isVisible(),false);assert.equal(new URL(page.url()).searchParams.has('platform'),false);assert.equal(new URL(page.url()).searchParams.has('author'),false);
  await pick(platform,'전체');await count(54);
+ // The tab row stays reachable down the list; switching or going back starts at the list top.
+ const pinned=()=>page.locator('.filters').evaluate(e=>Math.round(e.getBoundingClientRect().top)),listTop=await page.evaluate(()=>document.querySelector('main').offsetTop);
+ await page.evaluate(()=>scrollTo(0,2500));await page.waitForTimeout(100);assert.equal(await pinned(),0,'tabs stay pinned');await page.screenshot({path:'.local/feed-filters/'+width+'-pinned.png'});
+ await pick(platform,'X');await count(52);assert.ok(await page.evaluate(()=>scrollY)<=listTop,'a new list starts at its top');
+ await page.evaluate(()=>scrollTo(0,2500));await page.waitForTimeout(100);await page.goBack();await count(54);await page.waitForTimeout(150);assert.ok(await page.evaluate(()=>scrollY)<=listTop,'history starts at the list top');
  if(width<=390){
   // Fixed 44px targets must remain separate when text is doubled. Checking
   // real bounds catches shrinking flex groups and overflowing grid tracks.
   await page.evaluate(()=>{const es=[...document.querySelectorAll('body *')],sizes=es.map(e=>parseFloat(getComputedStyle(e).fontSize));es.forEach((e,i)=>e.style.fontSize=sizes[i]*2+'px');});
-  await open();
+  await open();await page.evaluate(()=>scrollTo(0,0));
   const controls=page.locator('header .brand-group a,header .brand-group button,header .actions a:not([hidden]),header .actions button,.media-tabs button,.media-kinds button,#filter-toggle,#aux-filters select,#month-trigger,.sort-options button');
   const bounds=await controls.evaluateAll(es=>es.filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return {name:e.id||e.getAttribute('aria-label')||e.textContent.trim(),left:r.left,right:r.right,top:r.top,bottom:r.bottom};}));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`200% text must fit ${width}px`);
