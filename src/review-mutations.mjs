@@ -27,6 +27,15 @@ export async function decideXPost(DB,input,actor){
  });
 }
 
+// A label, not a visibility decision: one tap, last choice wins, and no review-ledger entry.
+export async function setXKind(DB,input){
+ if(!/^x:\d{1,30}$/.test(input.id)||!['fansite','other','auto'].includes(input.kind))throw auditError(400,'invalid_input');
+ if(!await DB.prepare('SELECT 1 AS found FROM posts WHERE id=?').bind(input.id).first())throw auditError(404,'not_found');
+ await (input.kind==='auto'?DB.prepare('DELETE FROM x_kind_overrides WHERE post_id=?').bind(input.id):
+  DB.prepare("INSERT INTO x_kind_overrides(post_id,kind) VALUES(?,?) ON CONFLICT(post_id) DO UPDATE SET kind=excluded.kind,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(input.id,input.kind)).run();
+ return {saved:true};
+}
+
 export async function decideInstagram(DB,code,input,actor){
  if(!['pending','kept','excluded','held'].includes(input?.status)||!validRevision(input?.revision))throw auditError(400,'invalid_decision');
  const action={pending:'RESET_PENDING',kept:'KEEP',excluded:'EXCLUDE',held:'HOLD'}[input.status];

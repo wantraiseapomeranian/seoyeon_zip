@@ -1670,3 +1670,4 @@ CSS만 수정. 로컬 320/390/1280px 표본 검증에서 28×28px 버튼, 안내
 - 2026-12-28 종류·계정 필터 정리(배포 전): feat/filter-choices, 기준 6d8561c. 운영 D1 SELECT: 인스타 263건 중 기타 256·공식 0, X 3,815건 중 직찍 1,151. 계정 X 42개(글 1개 17개)·인스타 110개(글 1개 74개), X 상위 10개 계정이 91%. 새 검사가 기존 코드에서 실패한 뒤 통과. Node 전체와 feed-filters·youtube-format·paging·preload·runtime feed batch 통과.
 - 2026-12-28 직찍 계정 분류(배포 전): feat/direct-account-kind. 사용자가 확인한 10개 계정. 운영 D1 SELECT 기준 `기타`에서 직찍으로 바뀌는 글 2,167개. 새 검사가 기존 코드에서 실패한 뒤 통과. Node 전체와 feed-filters·runtime feed batch 통과.
 - 2026-12-28 직찍 본문 규칙(배포 전): feat/direct-kind-rules. 계정별 대표 이미지 표본(9개 계정 180개, GorgeouSeoyeon 54개)과 1차 규칙에서 빠지는 두 계정의 글 122개를 이미지로 확인. yeoniverse_bb는 날짜 없는 직찍이 많아 날짜 조건 대신 제외 단어로 변경. Node 전체와 feed-filters·runtime feed batch 통과, 운영 D1 조회 행 수 동일.
+- 2026-12-28 글별 분류 직접 지정(배포 전): feat/admin-kind-override. 우선순위·되돌리기·입력 오류·권한 검사가 기존 코드에서 실패한 뒤 통과. Node 전체와 review-audit·review-filters·x-review runtime·runtime feed batch·feed-filters 통과. 0038은 새 테이블만 추가한다.

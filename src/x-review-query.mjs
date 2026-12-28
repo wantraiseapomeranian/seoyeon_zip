@@ -1,5 +1,6 @@
 import {reviewFilters} from './review-filters.mjs';
 import {publishedDayRange} from './published-day.mjs';
+import {kindSql,kindOverrideSql,labelledDataSql} from './direct-kind.mjs';
 
 // Global classification reads compact indexed rows, never post bodies or an all-photo pair product.
 const classification=`WITH
@@ -50,7 +51,8 @@ function queryScope(params){
  if(day){const [from,to]=publishedDayRange(day);where.push('published_ms>=? AND published_ms<?');args.push(Date.parse(from),Date.parse(to));}
  else if(month){where.push('published_month=?');args.push(month);}
  if(author){where.push('filter_author=?');args.push(author.toLowerCase());}
- if(kind&&kind!=='all'){where.push('content_kind=?');args.push(kind);}
+ if(kind&&kind!=='all'){// The label depends on the caption, so only this filter reads post bodies.
+  where.push(`id IN (SELECT p.id FROM posts p WHERE ${kindSql}=?)`);args.push(kind);}
  if(media&&media!=='all')where.push({image:'has_image=1',video:'has_video=1',unknown:'has_unknown=1'}[media]);
  return {where:where.length?where.join(' AND '):'1',args};
 }
@@ -82,14 +84,14 @@ export async function readXReview(DB,params,onMeasurement){
  ORDER BY c.post_id,c.position,s.source_order,b.position)`;
  // A single statement shares classification and a consistent snapshot across all response parts.
  const pack=columns=>'json_object('+columns.split(',').map(column=>"'"+column+"',"+column).join(',')+')';
- const packedPage=pack('data,decision,revision,availability,checked_at,missing_count,visible,review_state');
+ const packedPage=pack('data,kind_override,decision,revision,availability,checked_at,missing_count,visible,review_state');
  const packedPair=pack('own_id,own_image,post_id,url,image,exact,author,author_present,published_at,published_present,visible,decision,revision');
  // Return small typed rows: one large JSON cell would hit D1's per-value limit for dense groups.
  const result=await DB.prepare(comparisonSQL+` SELECT 0 AS section,'' AS sort_id,0 AS sort_position,0 AS sort_other,0 AS sort_media,
   (SELECT json_object('groupRevision',(SELECT revision FROM x_group_control WHERE id=1),'all',COUNT(*),'pending',COALESCE(SUM(review_state='pending'),0),'visible',COALESCE(SUM(review_state='visible'),0),'hidden',COALESCE(SUM(review_state='hidden'),0)) FROM scoped) AS payload
   UNION ALL SELECT 1,author,0,0,0,json_object('author',author) FROM (SELECT DISTINCT author FROM x_review_posts WHERE author IS NOT NULL AND author!='')
   UNION ALL SELECT 2,'',ROW_NUMBER() OVER(ORDER BY priority DESC,published_at DESC,id),0,0,${packedPage}
-   FROM (SELECT original.data,p.* FROM page p JOIN posts original ON original.id=p.id)
+   FROM (SELECT labelled.data,labelled.kind_override,page.* FROM page JOIN (SELECT p.id,${labelledDataSql} AS data,${kindOverrideSql} AS kind_override FROM posts p WHERE p.id IN (SELECT id FROM page)) labelled ON labelled.id=page.id)
   UNION ALL SELECT 3,own_id,own_position,other_order,other_position,${packedPair} FROM pairs
   ORDER BY section,sort_id,sort_position,sort_other,sort_media`).bind(...pageArgs).all();
  const meta=JSON.parse(result.results[0].payload),counts={all:meta.all,pending:meta.pending,visible:meta.visible,hidden:meta.hidden},byPost=new Map();
@@ -102,7 +104,7 @@ export async function readXReview(DB,params,onMeasurement){
   if(!byPost.has(row.own_id))byPost.set(row.own_id,[]);byPost.get(row.own_id).push(pair);
  }
  const response={groupRevision:meta.groupRevision,authors:authors.sort(),counts,total:counts[status],items:pageRows.map(row=>{
-  const post=JSON.parse(row.data);return {...post,decision:row.decision,revision:row.revision,availability:row.availability,visible:!!row.visible,checkedAt:row.checked_at,missingCount:row.missing_count??0,reviewState:row.review_state,comparisons:byPost.get(post.id)??[]};
+  const post=JSON.parse(row.data);return {...post,...(row.kind_override?{kindOverride:row.kind_override}:{}),decision:row.decision,revision:row.revision,availability:row.availability,visible:!!row.visible,checkedAt:row.checked_at,missingCount:row.missing_count??0,reviewState:row.review_state,comparisons:byPost.get(post.id)??[]};
  })};
  if(onMeasurement)onMeasurement({meta:result.meta,resultBytes:new TextEncoder().encode(JSON.stringify(response)).byteLength});
  return response;
