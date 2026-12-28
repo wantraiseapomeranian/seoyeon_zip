@@ -236,3 +236,14 @@ body:has(dialog[open]) .theme-launch{visibility:hidden}
  .feed-action-controls{gap:0;margin-right:-10px}
  .feed-actions + .card-meta{margin-top:0}
 }
+/* Split-screen widths: the account select gives way first, then both selects fold behind the filter button. */
+@media(min-width:720px){
+ #aux-filters{flex:1 1 200px;max-width:316px}
+ #aux-filters label:last-child{flex:1 1 0}
+ #aux-filters #author{width:100%}
+}
+@media(min-width:601px) and (max-width:719.98px){
+ .filter-toggle{display:block;border:0;font-size:13px;padding-inline:10px}
+ .filters .selects{display:none;flex:1 0 100%}
+ .filters[data-open=true] .selects{display:flex}
+}
