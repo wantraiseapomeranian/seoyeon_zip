@@ -3,7 +3,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {build} from 'esbuild';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 if(process.argv[2]!=='--local')throw Error('Use --local; only a temporary local D1 database is used.');
-const entry=`import worker from './src/worker.mjs';
+const entry=`import {saveInstagramCovers} from './src/instagram-covers.mjs';import worker from './src/worker.mjs';
 import {handleOperations,readOperationsState} from './src/operations.mjs';
 import {evaluateOperationsAlerts} from './src/operations-alerts.mjs';
 export default {async fetch(request,env){
@@ -21,6 +21,8 @@ export default {async fetch(request,env){
    await env.DB.prepare('UPDATE operations_alert_monitor SET lease_until=0 WHERE id=1').run();return data;
   }));
  }
+ if(new URL(request.url).pathname==='/save-covers')return Response.json(await saveInstagramCovers(env,{fetcher:async()=>new Response(new Uint8Array([255,216,0,128]),{headers:{'Content-Type':'image/jpeg'}})}));
+ if(new URL(request.url).pathname.startsWith('/covers/'))return worker.fetch(request,{...env,PUBLIC_FEED_ENABLED:'true'});
  if(new URL(request.url).pathname==='/later')return Response.json(await evaluateOperationsAlerts(env,()=>readOperationsState({...env,COLLECTION_ENABLED:'true'},{details:false}),Date.now()+300000));
  return handleOperations(request,env);
 }};`;
@@ -36,6 +38,12 @@ try{
    await DB.prepare(statement).run();statement='';
   }
  }
+ // D1 returns BLOBs differently from local SQLite, so a cover makes the full trip here.
+ await DB.prepare("INSERT INTO instagram_review(code,data,status,imported_at) VALUES('Cover_1',?,'kept','2026-09-22T00:00:00Z')").bind(JSON.stringify({author:'test',images:['https://s.cdninstagram.com/one.jpg?oe='+Math.floor(Date.now()/1000+86400).toString(16)],media:[{kind:'video'}]})).run();
+ assert.deepEqual(await (await mf.dispatchFetch('https://local.test/save-covers')).json(),{status:'saved',saved:1,failed:0,removed:0});
+ const cover=await mf.dispatchFetch('https://local.test/covers/Cover_1/one.jpg');assert.equal(cover.status,200);assert.deepEqual([...new Uint8Array(await cover.arrayBuffer())],[255,216,0,128]);
+ await DB.batch([DB.prepare('DELETE FROM instagram_covers'),DB.prepare('DELETE FROM instagram_review')]);
+
  const posts=Array.from({length:100},(_,i)=>({id:'x:'+i,authorHandle:'sample',publishedAt:'2026-09-01T00:00:00Z',caption:'테스트 자료',contentKind:'fansite',canonicalUrl:'https://x.com/sample/status/'+i,media:[]}));
  await DB.prepare("INSERT INTO posts SELECT json_extract(value,'$.id'),value FROM json_each(?)").bind(JSON.stringify(posts)).run();
  assert.equal((await mf.dispatchFetch('https://local.test/capture')).status,200);

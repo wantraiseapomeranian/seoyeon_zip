@@ -8,6 +8,7 @@ import {publicSource,publicPost} from './public-data.mjs';
 import {handleManagement} from './management.mjs';
 import {syncInstagram,instagramSyncStatus} from './instagram-sync.mjs';
 import {refreshInstagramMedia,instagramMediaRefreshStatus} from './instagram-media-refresh.mjs';
+import {isCoverPath,readCover,saveInstagramCovers} from './instagram-covers.mjs';
 import { authorize,authorizeOwnerContext } from './access.mjs';
 import { handleReviewAudit } from './review-audit-api.mjs';
 import { sources } from './sources.mjs';
@@ -70,7 +71,7 @@ export default {
     }
     if(env.MANUAL_MEDIA_ENABLED==='true')ctx.waitUntil(processManual(env).then(result=>console.log(JSON.stringify({event:'manual_media',...result}))).catch(()=>console.log(JSON.stringify({event:'manual_media',status:'failed'}))));
     if(controller.cron==='2-59/5 * * * *'){
-      for(const [event,operation] of [['instagram_sync',syncInstagram],['instagram_media_refresh',refreshInstagramMedia]]){
+      for(const [event,operation] of [['instagram_covers',saveInstagramCovers],['instagram_sync',syncInstagram],['instagram_media_refresh',refreshInstagramMedia]]){
         try{console.log(JSON.stringify({event,...await operation(env)}));}
         catch{console.log(JSON.stringify({event,status:'failed'}));}
       }
@@ -80,7 +81,7 @@ export default {
     const url=new URL(request.url);
     const publicAssets=new Set(['/','/robots.txt','/googleda7ef8c89123f1b6.html','/feed','/feed.html','/feed.css','/feed.js','/review-gallery.js','/date-controls.js','/theme.js','/theme.css','/favicon.ico','/favicon-16.png','/favicon-32.png','/manifest.webmanifest','/apple-touch-icon.png','/app-icon-192.png','/app-icon-512.png']);
     const publicApis=new Set(['/api/feed','/api/collection-status','/api/session']);
-    const publicRequest=env.PUBLIC_FEED_ENABLED==='true'&&((['GET','HEAD'].includes(request.method)&&publicAssets.has(url.pathname))||(request.method==='GET'&&publicApis.has(url.pathname)));
+    const publicRequest=env.PUBLIC_FEED_ENABLED==='true'&&((['GET','HEAD'].includes(request.method)&&publicAssets.has(url.pathname))||(request.method==='GET'&&(publicApis.has(url.pathname)||isCoverPath(url.pathname))));
     let auth,context;
     if(publicRequest&&publicApis.has(url.pathname)) {
       try {
@@ -105,6 +106,7 @@ export default {
     try {
       if(url.pathname.startsWith('/api/')) return await handleApi(request,env,context,ctx);
       if(request.method!=='GET' && request.method!=='HEAD') return reply({error:'method_not_allowed'},405);
+      if(isCoverPath(url.pathname))return await readCover(env.DB,url.pathname);
       if(!publicRequest&&(url.pathname==='/admin'||url.pathname==='/admin/'))return new Response(null,{status:302,headers:{Location:new URL('/',url),'Cache-Control':'private, no-store'}});
       // Permanent, so search engines keep /feed as the only indexed entry; the query keeps feed filters.
       if(url.pathname==='/')return new Response(null,{status:308,headers:{Location:new URL('/feed'+url.search,url),'Cache-Control':'private, no-store'}});
