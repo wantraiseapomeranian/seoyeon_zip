@@ -78,6 +78,18 @@ window.reviewGallery=function(items,{label='사진',onChange=()=>{},managed=fals
   stage.onpointerdown=event=>{if(!event.isPrimary){gesture=null;return;}if(!event.target.closest('button'))stage.focus({preventScroll:true});gesture={id:event.pointerId,x:event.clientX,y:event.clientY};};
   stage.onpointercancel=()=>{gesture=null;};
   stage.onpointerup=event=>{if(!gesture||gesture.id!==event.pointerId)return;const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;gesture=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.25)move(dx<0?1:-1);};
+  // Mouse only: a still click outside the visible photo closes. The arrow row is excluded so a near miss does not.
+  let press=null;
+  dialog.addEventListener('pointerdown',event=>{press=event.pointerType==='mouse'?{x:event.clientX,y:event.clientY}:null;});
+  dialog.addEventListener('click',event=>{
+   if(!press||Math.hypot(event.clientX-press.x,event.clientY-press.y)>5||event.target.closest('button,a,.photo-viewer-footer'))return;
+   if(stage.contains(event.target)){
+    const shown=[...stage.querySelectorAll('img')].filter(i=>!i.hidden&&i.naturalWidth).at(-1);if(!shown)return;
+    const box=shown.getBoundingClientRect(),scale=Math.min(box.width/shown.naturalWidth,box.height/shown.naturalHeight);
+    if(Math.abs(event.clientX-box.left-box.width/2)<=shown.naturalWidth*scale/2&&Math.abs(event.clientY-box.top-box.height/2)<=shown.naturalHeight*scale/2)return;
+   }
+   dialog.close();finish();
+  });
   document.body.append(dialog);openedDialog=dialog;dialog.showModal();show();close.focus({preventScroll:true});
   dialog.cleanup=()=>{dialog.close();finish();};
  }
