@@ -52,7 +52,7 @@ try{for(const width of [320,390,768,1280]){
  await page.goForward();await count(1);await page.goBack();await count(2);
  await page.locator('.skip').focus();await page.keyboard.press('Enter');await page.waitForURL(/#gallery$/);const card=await page.locator('.card').first().elementHandle();await page.goBack();await page.waitForTimeout(100);assert.equal(await card.evaluate(e=>e.isConnected),true,'hash step must not reload');
  await page.goBack();await count(54);await open();
- assert.deepEqual(await kind.locator('option').allTextContents(),['모든 종류','COSMO','직찍','공식'],'the uninformative kind is not offered');
+ assert.deepEqual(await kind.locator('option').allTextContents(),['모든 종류','COSMO','직찍·직캠','공식'],'the uninformative kind is not offered');
  assert.deepEqual(await author.locator('optgroup').evaluateAll(gs=>gs.map(g=>[g.label,...[...g.children].map(o=>o.textContent)])),[['주요 계정','@writer · X (52)'],['그 외 계정','@other.account · Instagram (1)','@photo.account · Instagram (1)']],'busy accounts come first with their post counts');
  assert.ok((await author.locator('option').allTextContents()).includes('@photo.account · Instagram (1)'),'options survive collection endpoint failure and delayed owner login');
  await pick(platform,'X');await count(52);assert.equal(await author.locator('option').count(),2);
@@ -60,7 +60,7 @@ try{for(const width of [320,390,768,1280]){
  assert.equal(new URL(page.url()).searchParams.get('author'),'x:writer');
  await page.getByRole('button',{name:'더 보기',exact:true}).click();await count(52);assert.equal(await page.locator('.card').count(),52);
  await page.reload();await count(52);await open();assert.equal(await pressed(platform),'X');assert.equal(await author.inputValue(),'x:writer');
- await pick(platform,'인스타');await count(2);assert.equal(await author.inputValue(),'all');assert.equal(await kind.isVisible(),false,'Instagram has no useful kinds');assert.equal(await author.locator('optgroup').count(),0);
+ await pick(platform,'인스타');await count(2);assert.equal(await author.inputValue(),'all');assert.equal(await kind.isVisible(),true);assert.equal(await kind.inputValue(),'all','a kind Instagram does not offer is cleared');assert.deepEqual(await kind.locator('option:not([disabled])').allTextContents(),['모든 종류','COSMO','공식'],'Instagram offers only its reliable kinds');await kind.selectOption('cosmo');await count(1);await kind.selectOption('all');await count(2);assert.equal(await author.locator('optgroup').count(),0);
  assert.equal(await author.locator('option').count(),3,'author choices cover the platform');
  await author.selectOption('instagram:photo.account');await count(1);
  await page.screenshot({path:'.local/feed-filters/'+width+'.png'});

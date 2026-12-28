@@ -87,7 +87,7 @@ function card(post,priority=false){
  const controls=node('div','feed-action-controls');
  const original=feedAction('a','feed-original','원문 보기','M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z');original.href=post.canonicalUrl;original.target='_blank';original.rel='noopener noreferrer';controls.append(original);
  const request=feedAction('button','rights-request','수정·삭제 요청','M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z');request.type='button';request.setAttribute('aria-haspopup','dialog');request.setAttribute('aria-controls','about-dialog');request.addEventListener('click',()=>openAbout(post.canonicalUrl));controls.append(request);actions.append(controls);article.append(actions);
- const meta=node('div','card-meta');meta.append(node('span','author',post.platform==='youtube'?post.channelTitle:post.authorHandle?`@${post.authorHandle}`:'직접 등록'),node('span','category',(post.platform==='youtube'?'YouTube':post.platform==='instagram'?'Instagram':'X')+(post.contentKind!=='other'&&kinds[post.contentKind]?' · '+kinds[post.contentKind]:'')));article.append(meta);const time=node('time',null,(post.dateEstimated?(post.manual?'등록일 · ':'가져온 날짜 · '):'')+stamp(post.publishedAt));time.dateTime=post.publishedAt;article.append(time);
+ const meta=node('div','card-meta');meta.append(node('span','author',post.platform==='youtube'?post.channelTitle:post.authorHandle?`@${post.authorHandle}`:'직접 등록'),node('span','category',(post.platform==='youtube'?'YouTube':post.platform==='instagram'?'Instagram':'X')+(post.contentKind!=='other'&&kinds[post.contentKind]?' · '+(post.platform==='youtube'&&post.contentKind==='fansite'?'직캠':kinds[post.contentKind]):'')));article.append(meta);const time=node('time',null,(post.dateEstimated?(post.manual?'등록일 · ':'가져온 날짜 · '):'')+stamp(post.publishedAt));time.dateTime=post.publishedAt;article.append(time);
  const caption=post.platform==='youtube'?post.title:displayCaption(post.caption);if(caption)article.append(node('p','caption',caption));
  if(!post.manual&&post.platform!=='youtube'&&post.platform!=='instagram'&&post.authorHandle.toLowerCase()!==post.observedViaSource.toLowerCase())article.append(node('span','via',`발견 출처 @${post.observedViaSource}`));for(const source of post.duplicateSources||[]){const a=node('a','via',(video?'같은 영상 출처 @':'같은 사진 출처 @')+source.author);a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';article.append(a);}return article;
 }
@@ -104,11 +104,12 @@ function updateAuthorChoices(authors){
 }
 function localAuthors(){return [...new Map(posts.filter(p=>p.platform!=='youtube'&&p.authorHandle).map(p=>{const platform=p.platform||'x',handle=p.authorHandle,value=platform+':'+handle.toLowerCase();return [value,{platform,handle,value}];})).values()].sort((a,b)=>a.value.localeCompare(b.value));}
 function updateLocalAuthors(){updateAuthorChoices(localAuthors());}
-const hasKinds=()=>platform==='all'||platform==='x';
+const kindChoices=()=>platform==='youtube'?[]:platform==='instagram'?['cosmo','official']:['cosmo','fansite','official'];
+const keepKind=()=>{if(!kindChoices().includes($('#kind').value))$('#kind').value='all';};
 function renderFilterControls(){
  const youtube=platform==='youtube';
- // Almost every Instagram post has no kind, so the choice only appears where it narrows the list.
- $('#kind').disabled=!hasKinds();$('#kind').closest('label').hidden=!hasKinds();$('#author').disabled=youtube||!authorChoicesReady;
+ // Instagram reposts cannot be told apart from direct shots, so only its reliable kinds are offered.
+ $('#kind').disabled=youtube;for(const o of $('#kind').options)o.hidden=o.disabled=o.value!=='all'&&!kindChoices().includes(o.value);$('#author').disabled=youtube||!authorChoicesReady;
  $('#aux-filters').hidden=$('.media-kinds').hidden=youtube;
  $('#filter-toggle').setAttribute('aria-controls',youtube?'youtube-formats':'aux-filters');
  $('#youtube-formats').hidden=!youtube;
@@ -249,8 +250,8 @@ function applyQuery(q){
  platform=q.get('media')==='youtube'?'youtube':pick('platform',['x','instagram']);const youtube=platform==='youtube';
  if(!youtube)media=pick('media',['all','video'],'image');
  youtubeFormat=youtube?pick('youtubeFormat',['shorts','regular']):'all';
- youtubeCategory=youtube?pick('youtubeCategory',['fancam','appearance','cosmo_live','official','other']):'all';
- $('#kind').value=hasKinds()?pick('kind',['cosmo','fansite','official']):'all';
+ youtubeCategory=youtube?pick('youtubeCategory',['fancam','appearance','cosmo_live','official','fan_edit','other']):'all';
+ $('#kind').value=pick('kind',kindChoices());
  $('#sort').value=pick('sort',['oldest'],'newest');
  $('#month').value=/^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(q.get('date')||'')?q.get('date'):'';
  const wanted=(q.get('author')||'').toLowerCase(),valid=!youtube&&/^(x:[a-z0-9_]{1,15}|instagram:[a-z0-9_.]{1,30})$/.test(wanted)&&(platform==='all'||wanted.startsWith(platform+':'));
@@ -270,7 +271,7 @@ $('.month-filter').addEventListener('focusout',event=>{if(!event.currentTarget.c
 $('#youtube-feed-category').addEventListener('change',()=>{youtubeCategory=$('#youtube-feed-category').value;changeFilters();});
 $('#youtube-feed-format').addEventListener('change',()=>{youtubeFormat=$('#youtube-feed-format').value;changeFilters();});
 document.querySelectorAll('[data-media]').forEach(b=>b.addEventListener('click',()=>{media=b.dataset.media;changeFilters();}));
-document.querySelectorAll('[data-platform]').forEach(b=>b.addEventListener('click',()=>{if(platform===b.dataset.platform)return;platform=b.dataset.platform;if(!hasKinds())$('#kind').value='all';$('#author').value='all';updateAuthorChoices(live?undefined:localAuthors());changeFilters();}));
+document.querySelectorAll('[data-platform]').forEach(b=>b.addEventListener('click',()=>{if(platform===b.dataset.platform)return;platform=b.dataset.platform;keepKind();$('#author').value='all';updateAuthorChoices(live?undefined:localAuthors());changeFilters();}));
 for(const id of ['#kind','#author'])$(id).addEventListener('change',()=>{changeFilters();});$('#reset').addEventListener('click',()=>{media='image';youtubeFormat=youtubeCategory='all';$("#month").value='';$('#kind').value=$('#author').value='all';changeFilters();});$('#refresh').addEventListener('click',load);$('#open-status').addEventListener('click',()=>{$('#source-dialog').showModal();refreshSources();});$('#refresh-status').addEventListener('click',refreshSources);$('#close-status').addEventListener('click',()=>$('#source-dialog').close());
 load();
 
