@@ -431,4 +431,6 @@ media=youtube에서 youtubeCategory=all|fancam|appearance|cosmo_live|official|ot
 - 5분 예약 작업이 만료가 가까운 순서로 최대 8개씩 받는다. 유료 조회는 하지 않는다. 인스타 CDN의 JPEG·PNG·WebP, 512KB 이하만 저장한다.
 - 피드와 인스타 검토함은 저장본이 있으면 `/covers/<게시물 코드>/<파일 이름>`을 사용한다. 저장된 게시물 데이터의 원래 주소는 바꾸지 않는다.
 - 글이 표시 상태가 아니면 즉시 404로 응답하고 다음 예약 작업에서 저장본을 삭제한다. 브라우저 보관은 최대 하루다.
-- 이미 만료된 표지의 유료 복구와 직접 등록한 글은 포함하지 않는다.
+- 직접 등록한 글은 포함하지 않는다.
+- 이미 만료된 표지는 운영자가 `instagram_cover_recovery`에 행을 추가할 때만 유료로 다시 조회한다(`INSERT INTO instagram_cover_recovery DEFAULT VALUES`). 행 1개가 최대 18개 글·`maxTotalChargeUsd` 0.05의 실행 1회이며 자동으로 행을 추가하지 않는다. 한 번 조회한 글은 다시 요청하지 않는다. 시작 결과가 불확실하면(`starting`/`error`) 재시작하지 않는다.
+- 파일 이름이 같은 영상 표지만 저장한다. 영상이 하나뿐인 글은 이름이 바뀌어도 그 표지로 저장한다.

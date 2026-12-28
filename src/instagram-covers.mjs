@@ -18,26 +18,32 @@ async function download(url,fetcher){
  return {type,bytes};
 }
 
-export async function saveInstagramCovers({DB},{fetcher=fetch}={}){
- const removed=(await DB.prepare("DELETE FROM instagram_covers WHERE code IN (SELECT code FROM instagram_review WHERE status!='kept')").run()).meta.changes;
+// Every video cover address of shown posts, with the path its copy would have and whether that copy exists.
+export async function videoCovers(DB){
  const [{results:videos},{results:covers}]=await DB.batch([
-  DB.prepare("SELECT r.code,m.value AS url FROM instagram_review r,json_each(CASE WHEN COALESCE(json_array_length(r.data,'$.images'),0)>0 THEN json_extract(r.data,'$.images') WHEN json_extract(r.data,'$.image') IS NOT NULL THEN json_array(json_extract(r.data,'$.image')) ELSE '[]' END) m WHERE r.status='kept' AND json_extract(r.data,'$.media['||m.key||'].kind')='video'"),
+  DB.prepare("SELECT r.code,m.value AS url FROM instagram_review r,json_each(CASE WHEN COALESCE(json_array_length(r.data,'$.images'),0)>0 THEN json_extract(r.data,'$.images') WHEN json_extract(r.data,'$.image') IS NOT NULL THEN json_array(json_extract(r.data,'$.image')) ELSE '[]' END) m WHERE r.status='kept' AND json_extract(r.data,'$.media['||m.key||'].kind')='video' ORDER BY json_extract(r.data,'$.publishedAt') DESC,r.code,m.key"),
   DB.prepare('SELECT code,file FROM instagram_covers')
  ]);
- const have=new Set(covers.map(c=>`/covers/${c.code}/${c.file}`)),now=Date.now()/1000;
- // oe is the expiry in hex seconds; the address always answers 403 after it. The soonest to expire goes first.
+ const have=new Set(covers.map(c=>`/covers/${c.code}/${c.file}`));
+ // oe is the expiry in hex seconds; the address always answers 403 after it.
+ return videos.map(v=>({...v,path:coverPath(v.code,v.url),expires:parseInt(URL.parse(v.url)?.searchParams.get('oe')??'',16)})).filter(v=>v.path).map(v=>({...v,saved:have.has(v.path)}));
+}
+// Downloads one address and stores it under the given path. The post may have been hidden during the download.
+export async function storeCover(DB,{code,url,path:target},fetcher){
+ if(!allowed(new URL(url)))throw Error('cover_address');
+ const {type,bytes}=await download(url,fetcher);
+ return (await DB.prepare("INSERT OR IGNORE INTO instagram_covers(code,file,type,bytes,saved_at) SELECT code,?,?,?,unixepoch() FROM instagram_review WHERE code=? AND status='kept'").bind(target.split('/').at(-1),type,bytes,code).run()).meta.changes;
+}
+
+export async function saveInstagramCovers({DB},{fetcher=fetch}={}){
+ const removed=(await DB.prepare("DELETE FROM instagram_covers WHERE code IN (SELECT code FROM instagram_review WHERE status!='kept')").run()).meta.changes;
+ const now=Date.now()/1000;
+ // The soonest to expire goes first.
  // ponytail: a live cover that keeps failing is retried until it expires; record failures if eight ever block the rest.
- const due=videos.map(v=>({...v,path:coverPath(v.code,v.url),expires:parseInt(URL.parse(v.url)?.searchParams.get('oe')??'',16)}))
-  .filter(v=>v.path&&!have.has(v.path)&&allowed(new URL(v.url))&&v.expires>now+60).sort((a,b)=>a.expires-b.expires).slice(0,perRun);
+ const due=(await videoCovers(DB)).filter(v=>!v.saved&&allowed(new URL(v.url))&&v.expires>now+60).sort((a,b)=>a.expires-b.expires).slice(0,perRun);
  if(!due.length)return {status:removed?'cleaned':'idle',saved:0,failed:0,removed};
  let saved=0,failed=0;
- for(const v of due){
-  try{
-   const {type,bytes}=await download(v.url,fetcher);
-   // The post may have been hidden during the download.
-   saved+=(await DB.prepare("INSERT OR IGNORE INTO instagram_covers(code,file,type,bytes,saved_at) SELECT code,?,?,?,unixepoch() FROM instagram_review WHERE code=? AND status='kept'").bind(v.path.split('/').at(-1),type,bytes,v.code).run()).meta.changes;
-  }catch{failed++;}
- }
+ for(const v of due){try{saved+=await storeCover(DB,v,fetcher);}catch{failed++;}}
  return {status:'saved',saved,failed,removed};
 }
 

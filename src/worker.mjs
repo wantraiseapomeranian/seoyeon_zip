@@ -8,6 +8,7 @@ import {publicSource,publicPost} from './public-data.mjs';
 import {handleManagement} from './management.mjs';
 import {syncInstagram,instagramSyncStatus} from './instagram-sync.mjs';
 import {refreshInstagramMedia,instagramMediaRefreshStatus} from './instagram-media-refresh.mjs';
+import {recoverInstagramCovers} from './instagram-cover-recovery.mjs';
 import {isCoverPath,readCover,saveInstagramCovers} from './instagram-covers.mjs';
 import { authorize,authorizeOwnerContext } from './access.mjs';
 import { handleReviewAudit } from './review-audit-api.mjs';
@@ -71,7 +72,7 @@ export default {
     }
     if(env.MANUAL_MEDIA_ENABLED==='true')ctx.waitUntil(processManual(env).then(result=>console.log(JSON.stringify({event:'manual_media',...result}))).catch(()=>console.log(JSON.stringify({event:'manual_media',status:'failed'}))));
     if(controller.cron==='2-59/5 * * * *'){
-      for(const [event,operation] of [['instagram_covers',saveInstagramCovers],['instagram_sync',syncInstagram],['instagram_media_refresh',refreshInstagramMedia]]){
+      for(const [event,operation] of [['instagram_covers',saveInstagramCovers],['instagram_cover_recovery',recoverInstagramCovers],['instagram_sync',syncInstagram],['instagram_media_refresh',refreshInstagramMedia]]){
         try{console.log(JSON.stringify({event,...await operation(env)}));}
         catch{console.log(JSON.stringify({event,status:'failed'}));}
       }
