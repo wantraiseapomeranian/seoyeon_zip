@@ -210,7 +210,7 @@ body:has(dialog[open]) .theme-launch{visibility:hidden}
 /* Videos open the original post, so mark them apart from photos that enlarge here. */
 .feed-gallery .photo-frame{position:relative}
 .feed-gallery .photo-frame[data-video=true]{cursor:pointer}
-.feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::before,.feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::after{content:'';position:absolute;inset:0;margin:auto;pointer-events:none}
+.feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::before,.feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::after{content:'';position:absolute;inset:0;z-index:1;margin:auto;pointer-events:none}
 .feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::before{width:44px;height:44px;border-radius:50%;background:rgb(20 26 32 / .62)}
 .feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::after{width:14px;height:16px;left:3px;background:#fff;clip-path:polygon(0 0,100% 50%,0 100%)}
 .feed-gallery .video-duration{pointer-events:none}
