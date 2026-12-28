@@ -71,6 +71,20 @@ try{for(const width of [320,390,768,1280]){
  failFeed=true;await kind.selectOption('other');await page.getByText('목록 조회 실패',{exact:true}).waitFor();failFeed=false;await page.locator('#refresh').click();await count(0);await page.locator('#reset').click();await count(52);
  await pick(platform,'유튜브');await count(1);assert.equal(await media.isVisible(),false);assert.equal(await page.locator('#aux-filters').isVisible(),false);assert.equal(new URL(page.url()).searchParams.has('platform'),false);assert.equal(new URL(page.url()).searchParams.has('author'),false);
  await pick(platform,'전체');await count(54);
+ if(width===768){
+  // Split-screen widths keep the pinned row to one line; below 720px the selects fold behind the filter button.
+  for(const w of [610,683,720,768,900,1000]){
+   await page.setViewportSize({width:w,height:900});
+   for(const tab of ['유튜브','전체']){
+    await pick(platform,tab);await count(tab==='유튜브'?1:54);
+    const row=await page.evaluate(()=>({height:document.querySelector('.filters').getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth,selects:[...document.querySelectorAll('.filters select')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect().width),toggle:document.querySelector('#filter-toggle').getClientRects().length>0}));
+    assert.ok(row.height<=66&&!row.overflow,w+' '+tab+' stays on one line: '+JSON.stringify(row));assert.equal(row.toggle,w<720);assert.equal(row.selects.length,w<720?0:2);assert.ok(row.selects.every(s=>s>=80),JSON.stringify(row));
+   }
+   if(w===683){await page.locator('#filter-toggle').click();assert.equal(await kind.isVisible(),true);await page.screenshot({path:'.local/feed-filters/split-683-open.png'});await page.locator('#filter-toggle').click();}
+   await page.screenshot({path:'.local/feed-filters/split-'+w+'.png'});
+  }
+  await page.setViewportSize({width,height:900});
+ }
  // The tab row stays reachable down the list; switching or going back starts at the list top.
  const pinned=()=>page.locator('.filters').evaluate(e=>Math.round(e.getBoundingClientRect().top)),listTop=await page.evaluate(()=>document.querySelector('main').offsetTop);
  await page.evaluate(()=>scrollTo(0,2500));await page.waitForTimeout(100);assert.equal(await pinned(),0,'tabs stay pinned');await page.screenshot({path:'.local/feed-filters/'+width+'-pinned.png'});
