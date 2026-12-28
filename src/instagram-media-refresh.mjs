@@ -49,6 +49,20 @@ function renew(old,fresh,drop=false){
  }
  return {data,mapping,aliases,clearAliases,removed,error:missing||gone.length&&!removed.length?'incomplete_media':null};
 }
+// One unusable answer fails only its own post, so it cannot keep the rest of the batch from being saved.
+function renewPost(old,fresh,drop){
+ const keep=error=>({data:old,mapping:new Map(),aliases:new Map(),clearAliases:[],removed:[],error});
+ const renamed=fresh.author.toLowerCase()!==(old.author??'').toLowerCase();
+ try{
+  if(renamed){
+   // The same post with every stored file still in it means the account changed its name; anything else is not trusted.
+   const files=fresh.media.map(m=>identity(m.previewUrl)),stored=old.images??(old.image?[old.image]:[]);
+   if(!stored.length||!stored.every(url=>files.includes(identity(url))))return keep('author_mismatch');
+  }
+  const result=renew(old,fresh,drop);
+  return renamed?{...result,data:{...result.data,author:fresh.author},renamed}:result;
+ }catch(error){if(error.message!=='ambiguous_asset')throw error;return keep(error.message);}
+}
 export async function instagramMediaRefreshStatus(env){
  if(env.INSTAGRAM_MEDIA_REFRESH_ENABLED!=='true'||env.APIFY_SYNC_ENABLED!=='true')return {status:'disabled'};
  if(!env.APIFY_TOKEN)return {status:'unconfigured'};
@@ -145,13 +159,11 @@ export async function refreshInstagramMedia(env,{fetcher=fetch}={}){
   statements.push(DB.prepare(`INSERT INTO commit_guard(token,ok) SELECT ?,CASE WHEN NOT EXISTS(SELECT 1 FROM json_each(?) s WHERE NOT EXISTS(SELECT 1 FROM instagram_review r WHERE r.code=json_extract(s.value,'$.code') AND r.data=json_extract(s.value,'$.data') AND r.revision=json_extract(s.value,'$.revision') AND ${visible})) THEN 1 ELSE 0 END`).bind(token+':posts',JSON.stringify(snapshots)));
   for(const snapshot of snapshots){
    const old=JSON.parse(snapshot.data),fresh=normalized.get(snapshot.code),prior=snapshot.failures??0;let result;
-   if(fresh){
-    if(fresh.author.toLowerCase()!==(old.author??'').toLowerCase())fail('author_mismatch');
-    result=renew(old,fresh,prior>=settled&&snapshot.last_error==='incomplete_media');
-   }else result={data:old,mapping:new Map(),aliases:new Map(),clearAliases:[],removed:[],error:redirectedCodes.has(snapshot.code)?'redirected_post':failedCodes.get(snapshot.code)==='not_found'&&prior>=settled?'post_unavailable':failedCodes.has(snapshot.code)?'provider_post_error':'missing_post'};
+   if(fresh)result=renewPost(old,fresh,prior>=settled&&snapshot.last_error==='incomplete_media');
+   else result={data:old,mapping:new Map(),aliases:new Map(),clearAliases:[],removed:[],error:redirectedCodes.has(snapshot.code)?'redirected_post':failedCodes.get(snapshot.code)==='not_found'&&prior>=settled?'post_unavailable':failedCodes.has(snapshot.code)?'provider_post_error':'missing_post'};
    for(const [from,to] of result.mapping){if(transfers.has(from)&&transfers.get(from)!==to)fail('ambiguous_asset');transfers.set(from,to);}
-   if(result.mapping.size||result.aliases.size||result.removed.length)updated++;
-   if(result.mapping.size||result.removed.length)patches.push({code:snapshot.code,data:JSON.stringify(result.data)});
+   if(result.mapping.size||result.aliases.size||result.removed.length||result.renamed)updated++;
+   if(result.mapping.size||result.removed.length||result.renamed)patches.push({code:snapshot.code,data:JSON.stringify(result.data)});
    for(const [source,preview] of result.aliases)aliases.push({code:snapshot.code,source,preview});
    for(const source of result.clearAliases)clearAliases.push({code:snapshot.code,source});
    if(result.error)failed++;
@@ -176,8 +188,8 @@ export async function refreshInstagramMedia(env,{fetcher=fetch}={}){
   return {status:'complete',runId:job.run_id,updated,failed,aliased:aliases.length,unknownRows};
  }catch(error){
   if(/CHECK constraint failed/i.test(String(error))){await release(60,'refresh_conflict');return {status:'retry',error:'refresh_conflict',updated:0};}
-  const code=['provider_network','provider_failure','provider_access','not_found','rate_limited','invalid_response','response_too_large','invalid_author','author_mismatch','ambiguous_asset'].includes(error.message)?error.message:'save_failed';
-  if(['invalid_author','author_mismatch','ambiguous_asset'].includes(code))return await finishError(code);
+  const code=['provider_network','provider_failure','provider_access','not_found','rate_limited','invalid_response','response_too_large','invalid_author','ambiguous_asset'].includes(error.message)?error.message:'save_failed';
+  if(['invalid_author','ambiguous_asset'].includes(code))return await finishError(code);
   // Retry GETs against the durable run id; never submit another POST for a polling/save failure.
   await DB.prepare('UPDATE instagram_media_refresh SET failures=failures+1,last_error=?,next_due_at=unixepoch()+?,lease_token=NULL,lease_until=0 WHERE id=1 AND lease_token=? AND lease_until>unixepoch()').bind(code,Math.min(900,60*2**Math.min(job.failures,4)),token).run();
   return {status:'retry',error:code,updated:0};
