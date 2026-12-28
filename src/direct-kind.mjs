@@ -18,7 +18,9 @@ const label=`CASE WHEN ${has(never)}
  OR ${author}='yeoniverse_bb' AND (${has(yeoniverse)} OR ${glob(['[0-9][0-9][0-9][AZ]'])})
  OR ${author}='gorgeouseoyeon' AND (${has(gorgeous)} OR NOT (${has(events)} OR ${glob(['2[0-9][01][0-9][0-3][0-9]','AAA','KGMA'])}))
  THEN 'other' ELSE 'fansite' END`;
+// Collection marks official posts only when it reads the official account itself; the author decides here.
+const official=`${kind}='other' AND ${author}='triplescosmos'`;
 // These expressions expect the post row to be aliased as p.
 export const kindOverrideSql='(SELECT o.kind FROM x_kind_overrides o WHERE o.post_id=p.id)';
-export const kindSql=`COALESCE(${kindOverrideSql},CASE WHEN ${applies} THEN ${label} ELSE ${kind} END)`;
+export const kindSql=`COALESCE(${kindOverrideSql},CASE WHEN ${applies} THEN ${label} WHEN ${official} THEN 'official' ELSE ${kind} END)`;
 export const labelledDataSql=`CASE WHEN ${kindSql} IS NOT ${kind} THEN json_set(p.data,'$.contentKind',${kindSql}) ELSE p.data END`;

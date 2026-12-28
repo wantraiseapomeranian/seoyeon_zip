@@ -414,3 +414,4 @@ media=youtube에서 youtubeCategory=all|fancam|appearance|cosmo_live|official|ot
   - GorgeouSeoyeon: 날짜나 행사 이름이 있어야 직찍이다. OFF STAGE, hellolive는 기타로 둔다.
   - yeoniverse_bb: POWERCIRCLES, objekt 번호, 매거진, 인스타그램, 기사사진 등은 기타로 둔다. 본문에 단서가 없는 영상통화 화면은 직찍으로 남을 수 있다.
 - X 검토함에서 글마다 직찍/기타를 직접 지정하거나 자동 분류로 되돌릴 수 있다. 직접 지정(`x_kind_overrides`)이 자동 규칙보다 우선한다. 표시·숨김 판단과 별개이며 판단 이력에는 남기지 않는다.
+- 작성자가 @triplescosmos인 X·인스타 글은 발견 소스와 관계없이 공식으로 표시한다(COSMO 분류와 직접 지정이 우선). 저장 데이터와 수집 조건은 바꾸지 않는다.
