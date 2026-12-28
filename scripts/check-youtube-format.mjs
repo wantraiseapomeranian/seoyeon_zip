@@ -37,6 +37,12 @@ try{for(const width of [320,390,1280]){
  assert.equal(await page.locator('#youtube-formats').isVisible(),false);
  await page.getByRole('button',{name:'유튜브',exact:true}).click();await count(53);
  assert.equal(await page.locator('#youtube-formats').isVisible(),width>600,'mobile YouTube filters start collapsed like photo/video');
+ const layout=await page.locator('.card').first().evaluate(card=>({fit:getComputedStyle(card.querySelector('.photo-frame img')).objectFit,card:card.getBoundingClientRect().toJSON(),buttons:[...card.querySelectorAll('.feed-actions .icon-button')].map(e=>e.getBoundingClientRect().toJSON()),hint:card.querySelector('.feed-actions .via').getBoundingClientRect().toJSON(),frame:card.querySelector('.photo-frame').getBoundingClientRect().toJSON()}));
+ // The scaled thumbnail paints in the positioned layer, so both halves of the play mark must sit above it.
+ assert.deepEqual(await page.locator('.photo-frame').first().evaluate(async e=>{await e.querySelector('img').decode();return ['::before','::after'].map(p=>getComputedStyle(e,p).zIndex);}),['1','1'],'play mark stays above the thumbnail');
+ assert.equal(layout.fit,'cover','YouTube thumbnails fill the 16:9 frame');
+ if(width<=600){assert.ok(layout.buttons.every(b=>b.width>=44&&b.height>=44),'card actions are 44px on phones: '+JSON.stringify(layout.buttons));assert.ok(layout.buttons[0].right<=layout.buttons[1].left&&layout.hint.right<=layout.buttons[0].left&&layout.buttons[0].top>=layout.frame.bottom&&layout.buttons[1].right<=layout.card.right+10,'card actions do not overlap: '+JSON.stringify(layout));}
+ await page.screenshot({path:'.local/youtube-format/cards-'+width+'.png'});
  if(width<=600){assert.equal(await page.locator('#filter-toggle').getAttribute('aria-controls'),'youtube-formats');await openFilters();assert.equal(await page.locator('#youtube-formats').isVisible(),true);await page.locator('#filter-toggle').click();assert.equal(await page.locator('#youtube-formats').isVisible(),false);await openFilters();}else assert.equal(await page.locator('#filter-toggle').isVisible(),false);
  assert.equal(await category.count(),1,'category uses a native select');assert.equal(await format.count(),1,'format uses a native select');assert.equal(await format.inputValue(),'all');
  await format.selectOption('shorts');await count(3);assert.equal(await page.locator('.card').count(),3);assert.ok(new URL(page.url()).searchParams.get('youtubeFormat')==='shorts');
