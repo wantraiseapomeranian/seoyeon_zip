@@ -87,3 +87,15 @@ test('X posts by direct accounts are labelled from the caption without changing 
  assert.equal(JSON.parse(sqlite.prepare("SELECT data FROM posts WHERE id='x:1'").get().data).contentKind,'other');
  assert.deepEqual(sources.filter(s=>s.verifiedDirect).map(s=>s.handle),['Seowoo_0501','Or1gin030806','First0806_'],'labels do not widen the nameless-media exception');
 });
+
+test('posts written by the official account read as official wherever they were found',async t=>{
+ const {DB,sqlite}=testDatabase();t.after(()=>sqlite.close());
+ x(sqlite,1,'triplescosmos',{contentKind:'other',observedViaSource:'Seowoo_0501',caption:'PHOTO BEHIND'});
+ x(sqlite,2,'tripleSCosmos',{contentKind:'official'});x(sqlite,3,'triplescosmos',{contentKind:'cosmo'});
+ x(sqlite,4,'triples_japan',{contentKind:'other'});x(sqlite,5,'triplescosmos',{contentKind:'other'});
+ ig(sqlite,'insta1','triplescosmos',{contentKind:'other'});ig(sqlite,'insta2','fan',{caption:'@triplescosmos',contentKind:'other'});
+ sqlite.exec("INSERT INTO x_kind_overrides(post_id,kind) VALUES('x:5','other')");
+ const kinds=Object.fromEntries((await query(DB)).posts.map(p=>[p.id,p.contentKind]));
+ assert.deepEqual(kinds,{'x:1':'official','x:2':'official','x:3':'cosmo','x:4':'other','x:5':'other','ig:insta1':'official','ig:insta2':'other'});
+ assert.deepEqual((await query(DB,{kind:'official'})).posts.map(p=>p.id).sort(),['ig:insta1','x:1','x:2']);
+});
