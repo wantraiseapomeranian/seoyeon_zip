@@ -14,6 +14,7 @@ window.reviewGallery=function(items,{label='사진',onChange=()=>{},managed=fals
  function render(notify=true,arrow=null){
   const item=items[index];if(failedSrc!==item?.src)failedSrc=null;
   img.hidden=!item?.src||!!failedSrc;fallback.hidden=!!item?.src&&!failedSrc;frame.disabled=!item?.src;
+  frame.dataset.video=String(item?.kind==='video'||item?.kind==='gif');
   fallback.textContent=failedSrc?'사진을 불러오지 못했어요. 눌러서 다시 시도':'미리보기를 불러올 수 없어요';
   frame.setAttribute('aria-label',failedSrc?label+' 다시 불러오기':item?.kind==='video'||item?.kind==='gif'?'영상 원문 보기':label+' 확대');
   if(item?.src&&active&&!failedSrc){
@@ -28,7 +29,7 @@ window.reviewGallery=function(items,{label='사진',onChange=()=>{},managed=fals
    img.alt=item.alt??label;
    if(img.complete){if(img.naturalWidth){fitImage();stopLoading();img.hidden=false;fallback.hidden=true;}else failed();}
   }else if(!active||!item?.src){stopLoading();img.removeAttribute('src');}
-  count.textContent=items.length?`${label==='후보'?'후보 ':''}${index+1} / ${items.length}`:'사진 없음';prev.hidden=next.hidden=items.length<=1;prev.disabled=index===0;next.disabled=index>=items.length-1;if(notify)onChange(index,item);
+  count.textContent=items.length?`${label==='후보'?'후보 ':''}${index+1} / ${items.length}`:'사진 없음';count.hidden=managed&&items.length===1;prev.hidden=next.hidden=items.length<=1;prev.disabled=index===0;next.disabled=index>=items.length-1;if(notify)onChange(index,item);
  }
  img.onload=()=>{if(!img.complete||!img.getAttribute('src'))return;fitImage();stopLoading();failedSrc=null;img.hidden=false;fallback.hidden=true;warm(items[index+1]?.src);};
  img.onerror=()=>{if(!img.complete||!img.getAttribute('src'))return;failed();};
@@ -43,6 +44,7 @@ window.reviewGallery=function(items,{label='사진',onChange=()=>{},managed=fals
   const dialog=el('dialog','photo-dialog photo-viewer'),header=el('div','photo-viewer-header'),close=el('button','photo-close','닫기'),counter=el('span','photo-viewer-count'),stage=el('div','photo-viewer-stage'),footer=el('div','photo-viewer-footer'),source=el('a',null,'원문 보기 ↗'),status=el('p','photo-viewer-status'),retry=el('button','photo-viewer-retry','다시 불러오기');
   const back=prev.cloneNode(true),forward=next.cloneNode(true);
   for(const [button,name] of [[back,'이전 사진'],[forward,'다음 사진']]){button.className='photo-viewer-arrow';button.type='button';button.hidden=false;button.removeAttribute('aria-busy');button.setAttribute('aria-label',name);button.querySelector('.photo-loading-ring')?.remove();}
+  back.hidden=forward.hidden=counter.hidden=photos.length===1;
   dialog.setAttribute('aria-label',label+' 확대');stage.tabIndex=0;stage.setAttribute('role','group');stage.setAttribute('aria-label','확대 사진');counter.setAttribute('aria-live','polite');status.setAttribute('role','status');close.type=retry.type='button';source.target='_blank';source.rel='noopener noreferrer';
   header.append(counter,close);footer.append(back,source,forward);dialog.append(header,stage,footer);
   const htmlOverflow=document.documentElement.style.overflow,bodyOverflow=document.body.style.overflow;

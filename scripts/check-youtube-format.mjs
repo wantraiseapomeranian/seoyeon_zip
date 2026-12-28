@@ -52,7 +52,7 @@ try{for(const width of [320,390,1280]){
  await page.getByRole('button',{name:'필터 초기화',exact:true}).click();await count(53);assert.equal(await category.inputValue(),'all');
  await category.selectOption('appearance');await count(49);assert.equal(await page.locator('.card').count(),48);
  await page.getByRole('button',{name:'더 보기',exact:true}).click();await count(49);assert.equal(await page.locator('.card').count(),49);
- await page.getByRole('button',{name:'사진',exact:true}).click();await count(0);assert.equal(new URL(page.url()).searchParams.has('youtubeCategory'),false);if(width<=600){assert.equal(await page.locator('#aux-filters').isVisible(),true);assert.equal(await page.locator('#filter-toggle').getAttribute('aria-controls'),'aux-filters');assert.equal(await page.locator('#filter-toggle').textContent(),'필터');}
+ await page.getByRole('button',{name:'전체',exact:true}).click();await count(0);assert.equal(new URL(page.url()).searchParams.has('youtubeCategory'),false);if(width<=600){assert.equal(await page.locator('#aux-filters').isVisible(),true);assert.equal(await page.locator('#filter-toggle').getAttribute('aria-controls'),'aux-filters');assert.equal(await page.locator('#filter-toggle').textContent(),'필터');}
  await page.getByRole('button',{name:'유튜브',exact:true}).click();await count(49);assert.equal(await category.inputValue(),'appearance');
  for(const value of ['cosmo_live','official','other']){await category.selectOption(value);await count(1);}
  await category.selectOption('all');await count(53);await format.selectOption('shorts');await count(3);
@@ -60,7 +60,7 @@ try{for(const width of [320,390,1280]){
  await format.press('End');await count(50);assert.equal(await page.locator('.card').count(),48);
  await page.getByRole('button',{name:'더 보기',exact:true}).click();await count(50);assert.equal(await page.locator('.card').count(),50);
  assert.equal(await page.locator('#load-more').isVisible(),false);
- await page.getByRole('button',{name:'사진',exact:true}).click();await count(0);
+ await page.getByRole('button',{name:'전체',exact:true}).click();await count(0);
  assert.equal(await page.locator('#youtube-formats').isVisible(),false);assert.equal(new URL(page.url()).searchParams.has('youtubeFormat'),false);
  await page.getByRole('button',{name:'유튜브',exact:true}).click();await count(50);
  delayShorts=true;await format.selectOption('shorts');await format.selectOption('regular');await count(50);await page.waitForTimeout(350);await count(50);delayShorts=false;

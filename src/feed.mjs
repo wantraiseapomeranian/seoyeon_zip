@@ -26,7 +26,6 @@ export async function readFeed(db, params) {
   if(media==='youtube')where.push("json_extract(p.data,'$.platform')='youtube'");
   if(youtubeFormat!=='all'){where.push("EXISTS (SELECT 1 FROM youtube_videos y WHERE y.video_id=substr(p.id,4) AND y.format=?)");args.push(youtubeFormat);}
   if(youtubeCategory!=='all'){where.push("EXISTS (SELECT 1 FROM youtube_videos y WHERE y.video_id=substr(p.id,4) AND y.category=?)");args.push(youtubeCategory);}
-  if(media==='video')where.push("COALESCE(json_extract(p.data,'$.platform'),'x')!='youtube'");
   if(media!=='all'&&media!=='youtube')where.push(`EXISTS (SELECT 1 FROM json_each(p.data,'$.media') m WHERE json_extract(m.value,'$.kind') ${media==='image'?"= 'image'":"IN ('video','gif')"})`);
   if(dayRange){where.push(`${dateSql}>=? AND ${dateSql}<?`);args.push(...dayRange);}
   else if(month){
@@ -47,7 +46,7 @@ export async function readFeed(db, params) {
   const pageCondition=cursor?` WHERE (${dateSql}${sort==='oldest'?'>':'<'}? OR (${dateSql}=? AND p.id>?))`:'';
   // Author choices come from all visible posts on the platform, independently
   // of the selected day, kind, author and page. Never expose review-only authors.
-  const availableWhere=platform!=='all'?` WHERE ${platformSql}=?`:media==='youtube'?` WHERE ${platformSql}='youtube'`:['image','video'].includes(media)?` WHERE ${platformSql}!='youtube'`:'';
+  const availableWhere=platform!=='all'?` WHERE ${platformSql}=?`:media==='youtube'?` WHERE ${platformSql}='youtube'`:media==='image'?` WHERE ${platformSql}!='youtube'`:'';
   const [{results:rows},stateResult]=await db.batch([
     db.prepare(`WITH available AS MATERIALIZED (SELECT p.id,p.data FROM managed_feed_posts p${availableWhere}),
       feed AS MATERIALIZED (SELECT p.id,p.data FROM available p${condition()}),

@@ -24,9 +24,8 @@ $('#copy-contact').addEventListener('click',async()=>{
 const kinds={cosmo:'COSMO',fansite:'직찍',official:'공식',other:'기타'};
 const params=new URLSearchParams(location.search);
 const mood='zine';
-let media=['image','video','youtube'].includes(params.get('media'))?params.get('media'):'image';
-let youtubeFormat=media==='youtube'&&['shorts','regular'].includes(params.get('youtubeFormat'))?params.get('youtubeFormat'):'all';
-let youtubeCategory=media==='youtube'&&['fancam','appearance','cosmo_live','official','other'].includes(params.get('youtubeCategory'))?params.get('youtubeCategory'):'all';
+// The YouTube tab keeps its existing media=youtube address; the other tabs combine platform and media.
+let platform='all',media='image',youtubeFormat='all',youtubeCategory='all',shownQuery='';
 let posts=[],states=[],collectedAt=null,loaded=false,role='visitor',roleGeneration=0;
 const live=!['127.0.0.1','localhost'].includes(location.hostname)||params.get('data')==='live';
 let nextCursor=null,total=0,requestVersion=0;
@@ -56,7 +55,7 @@ async function fetchSourceState(){
  if(!response.ok)throw Error('status');const data=await response.json();if(!Array.isArray(data.sources))throw Error('shape');
  if(generation!==roleGeneration||endpoint!==sourceEndpoint())throw Error('stale');return data.sources;
 }
-function syncUrl(){const q=new URLSearchParams();if(['127.0.0.1','localhost'].includes(location.hostname)&&params.get('data')==='live')q.set('data','live');if($("#month").value)q.set("date",$("#month").value);if($("#sort").value==="oldest")q.set("sort","oldest");if(media!=='all')q.set('media',media);if(media==='youtube'&&youtubeFormat!=='all')q.set('youtubeFormat',youtubeFormat);if(media==='youtube'&&youtubeCategory!=='all')q.set('youtubeCategory',youtubeCategory);if($('#kind').value!=='all')q.set('kind',$('#kind').value);if(media!=='youtube'){if($('#platform').value!=='all')q.set('platform',$('#platform').value);if($('#author').value!=='all')q.set('author',$('#author').value);}const query=q.toString();history.replaceState(null,'',`/${query?'?'+query:''}${location.hash}`);}
+function syncUrl(push=false){const q=new URLSearchParams();if(['127.0.0.1','localhost'].includes(location.hostname)&&params.get('data')==='live')q.set('data','live');if($("#month").value)q.set("date",$("#month").value);if($("#sort").value==="oldest")q.set("sort","oldest");q.set('media',platform==='youtube'?'youtube':media);if(platform==='youtube'&&youtubeFormat!=='all')q.set('youtubeFormat',youtubeFormat);if(platform==='youtube'&&youtubeCategory!=='all')q.set('youtubeCategory',youtubeCategory);if($('#kind').value!=='all')q.set('kind',$('#kind').value);if(platform!=='youtube'){if(platform!=='all')q.set('platform',platform);if($('#author').value!=='all')q.set('author',$('#author').value);}const query='?'+q;if(push&&query!==location.search)history.pushState(null,'','/'+query);else history.replaceState(null,'',`/${query}${location.hash}`);shownQuery=location.search;}
 function displayCaption(text){
  const repeated=new Set();const contextTags=new Set(['triples','트리플에스','윤서연','seoyeon','서연','ソヨン']);
  return text.replace(/(^|\s)#([\p{L}\p{N}_]+)/gu,(match,space,tag)=>{
@@ -80,39 +79,40 @@ function card(post,priority=false){
  const first=post.media[0]??{};
  if(!post.media.some(m=>m.previewUrl)){const link=node('a','manual-preview',post.platform==='youtube'?'YouTube에서 보기 ↗':post.platform==='instagram'?'Instagram 원문 보기 ↗':'X 원문 보기 ↗');link.href=post.canonicalUrl;link.target='_blank';link.rel='noopener noreferrer';article.append(link);}else{
  const viewer=window.reviewGallery(post.media.map(m=>({src:smallPreview(m.previewUrl),originalSrc:m.previewUrl,url:post.canonicalUrl,kind:m.kind,alt:post.authorHandle+(m.kind==='image'?' 사진':m.kind==='unknown'?' 미리보기':' 영상 미리보기')})),{label:'피드 사진',managed:true,priority,fitToImage:!video&&post.platform!=='youtube',onChange:i=>photoPositions.set(post.id,i)});
- viewer.element.classList.add('feed-gallery');if(!viewer.element.style.getPropertyValue('--photo-ratio'))viewer.element.style.setProperty('--photo-ratio',first.width&&first.height?String(first.width/first.height):post.platform==='youtube'?'1.7778':'0.75');viewer.select(photoPositions.get(post.id)??0,false);feedViewers.push(viewer);article.append(viewer.element);}
+ viewer.element.classList.add('feed-gallery');if(!viewer.element.style.getPropertyValue('--photo-ratio'))viewer.element.style.setProperty('--photo-ratio',first.width&&first.height?String(first.width/first.height):post.platform==='youtube'?'1.7778':'0.75');viewer.select(photoPositions.get(post.id)??0,false);feedViewers.push(viewer);article.append(viewer.element);
+ if(post.platform==='youtube'&&Number.isFinite(post.durationSeconds)){const duration=node('span','photo-count video-duration');duration.append(node('span','sr-only','영상 길이 '),document.createTextNode(Math.floor(post.durationSeconds/60)+':'+String(Math.floor(post.durationSeconds%60)).padStart(2,'0')));viewer.element.append(duration);}}
 
  const actions=node('div','feed-actions');
  if(video){const hint=node('span','via');hint.append(node('span','video-hint-prefix','영상은 '),document.createTextNode('원문에서 재생'));actions.append(hint);}
  const controls=node('div','feed-action-controls');
  const original=feedAction('a','feed-original','원문 보기','M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z');original.href=post.canonicalUrl;original.target='_blank';original.rel='noopener noreferrer';controls.append(original);
  const request=feedAction('button','rights-request','수정·삭제 요청','M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z');request.type='button';request.setAttribute('aria-haspopup','dialog');request.setAttribute('aria-controls','about-dialog');request.addEventListener('click',()=>openAbout(post.canonicalUrl));controls.append(request);actions.append(controls);article.append(actions);
- const meta=node('div','card-meta');meta.append(node('span','author',post.platform==='youtube'?post.channelTitle:post.authorHandle?`@${post.authorHandle}`:'직접 등록'),node('span','category',post.platform==='youtube'?'YouTube':post.platform==='instagram'?'Instagram'+(post.contentKind&&post.contentKind!=='other'?' · '+(kinds[post.contentKind]||'기타'):''):(kinds[post.contentKind]||'기타')));article.append(meta);const time=node('time',null,(post.dateEstimated?(post.manual?'등록일 · ':'가져온 날짜 · '):'')+stamp(post.publishedAt));time.dateTime=post.publishedAt;article.append(time);
- if(post.platform==='youtube'&&Number.isFinite(post.durationSeconds))article.append(node('span','via',Math.floor(post.durationSeconds/60)+':'+String(Math.floor(post.durationSeconds%60)).padStart(2,'0')));
+ const meta=node('div','card-meta');meta.append(node('span','author',post.platform==='youtube'?post.channelTitle:post.authorHandle?`@${post.authorHandle}`:'직접 등록'),node('span','category',(post.platform==='youtube'?'YouTube':post.platform==='instagram'?'Instagram':'X')+(post.contentKind!=='other'&&kinds[post.contentKind]?' · '+kinds[post.contentKind]:'')));article.append(meta);const time=node('time',null,(post.dateEstimated?(post.manual?'등록일 · ':'가져온 날짜 · '):'')+stamp(post.publishedAt));time.dateTime=post.publishedAt;article.append(time);
  const caption=post.platform==='youtube'?post.title:displayCaption(post.caption);if(caption)article.append(node('p','caption',caption));
  if(!post.manual&&post.platform!=='youtube'&&post.platform!=='instagram'&&post.authorHandle.toLowerCase()!==post.observedViaSource.toLowerCase())article.append(node('span','via',`발견 출처 @${post.observedViaSource}`));for(const source of post.duplicateSources||[]){const a=node('a','via',(video?'같은 영상 출처 @':'같은 사진 출처 @')+source.author);a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';article.append(a);}return article;
 }
 let authorChoicesReady=false;
 function updateAuthorChoices(authors){
- const select=$('#author'),current=select.value,platform=$('#platform').value;
+ const select=$('#author'),current=select.value;
  const choices=Array.isArray(authors)?authors.filter(a=>a&&['x','instagram'].includes(a.platform)&&typeof a.handle==='string'&&a.value===a.platform+':'+a.handle.toLowerCase()&&(platform==='all'||a.platform===platform)):[];
  select.replaceChildren(new Option('모든 계정','all'),...choices.map(a=>new Option('@'+a.handle+(platform==='all'?' · '+(a.platform==='x'?'X':'Instagram'):''),a.value)));
  if(current!=='all'&&!choices.some(a=>a.value===current))select.append(new Option('@'+current.split(':')[1],current));
- select.value=current;authorChoicesReady=Array.isArray(authors);select.disabled=media==='youtube'||!authorChoicesReady;
+ select.value=current;authorChoicesReady=Array.isArray(authors);select.disabled=platform==='youtube'||!authorChoicesReady;
 }
 function localAuthors(){return [...new Map(posts.filter(p=>p.platform!=='youtube'&&p.authorHandle).map(p=>{const platform=p.platform||'x',handle=p.authorHandle,value=platform+':'+handle.toLowerCase();return [value,{platform,handle,value}];})).values()].sort((a,b)=>a.value.localeCompare(b.value));}
 function updateLocalAuthors(){updateAuthorChoices(localAuthors());}
 function renderFilterControls(){
- const youtube=media==='youtube';
- $('#kind').disabled=$('#platform').disabled=youtube;$('#author').disabled=youtube||!authorChoicesReady;
- $('#aux-filters').hidden=youtube;
+ const youtube=platform==='youtube';
+ $('#kind').disabled=youtube;$('#author').disabled=youtube||!authorChoicesReady;
+ $('#aux-filters').hidden=$('.media-kinds').hidden=youtube;
  $('#filter-toggle').setAttribute('aria-controls',youtube?'youtube-formats':'aux-filters');
  $('#youtube-formats').hidden=!youtube;
  $('#youtube-feed-format').value=youtubeFormat;$('#youtube-feed-category').value=youtubeCategory;
- const activeFilters=youtube?Number(youtubeFormat!=='all')+Number(youtubeCategory!=='all'):Number($('#kind').value!=='all')+Number($('#platform').value!=='all')+Number($('#author').value!=='all');
+ const activeFilters=youtube?Number(youtubeFormat!=='all')+Number(youtubeCategory!=='all'):Number($('#kind').value!=='all')+Number($('#author').value!=='all');
  $('#filter-toggle').textContent=activeFilters?`필터 · ${activeFilters}`:'필터';
  document.querySelectorAll('[data-sort]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sort===$('#sort').value)));
  document.querySelectorAll('[data-media]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.media===media)));
+ document.querySelectorAll('[data-platform]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.platform===platform)));
 }
 function render(addedPosts=null){
  const append=addedPosts!==null;
@@ -124,7 +124,7 @@ function render(addedPosts=null){
  $('#month-trigger').setAttribute('aria-label',`게시일 선택 · ${monthDescription}`);
  $('#month-trigger').dataset.active=String(Boolean(month));
  $('#month-trigger .icon-tooltip').textContent=`게시일 선택 · ${monthDescription}`;
- const selected=live?[...(addedPosts??posts)]:posts.filter(p=>(!month||new Date(p.publishedAt).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})===month)&&(media==='all'||(media==='youtube'?p.platform==='youtube':p.platform!=='youtube'&&p.media.some(m=>media==='video'?['video','gif'].includes(m.kind):m.kind==='image')))&&(media!=='youtube'||youtubeFormat==='all'||p.format===youtubeFormat)&&(media!=='youtube'||youtubeCategory==='all'||p.category===youtubeCategory)&&($('#kind').value==='all'||p.contentKind===$('#kind').value)&&($('#platform').value==='all'||(p.platform||'x')===$('#platform').value)&&($('#author').value==='all'||`${p.platform||'x'}:${(p.authorHandle||'').toLowerCase()}`===$('#author').value));
+ const selected=live?[...(addedPosts??posts)]:posts.filter(p=>(!month||new Date(p.publishedAt).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})===month)&&(platform==='all'||(p.platform||'x')===platform)&&(platform==='youtube'||media==='all'||p.media.some(m=>media==='video'?['video','gif'].includes(m.kind):m.kind==='image'))&&(platform!=='youtube'||youtubeFormat==='all'||p.format===youtubeFormat)&&(platform!=='youtube'||youtubeCategory==='all'||p.category===youtubeCategory)&&($('#kind').value==='all'||p.contentKind===$('#kind').value)&&($('#author').value==='all'||`${p.platform||'x'}:${(p.authorHandle||'').toLowerCase()}`===$('#author').value));
  const direction=$('#sort').value==='oldest'?1:-1;
  selected.sort((a,b)=>direction*(Date.parse(a.publishedAt)-Date.parse(b.publishedAt))||a.id.localeCompare(b.id));
  const elements=[];const previousDate=append?$('#gallery').lastElementChild?.dataset.date:null;
@@ -170,7 +170,7 @@ async function loadLive(append=false){
  }catch(error){if(version!==requestVersion)return;if(!append){$('#gallery').replaceChildren();$('#count').textContent='목록 조회 실패';}$('#notice').textContent=error.message==='auth'?'로그인이 만료됐어요. 페이지를 새로고침해 로그인해 주세요.':'목록을 불러오지 못했어요. 다시 시도해 주세요.';}
   finally{if(version===requestVersion){$('#refresh').disabled=false;more.removeAttribute('aria-disabled');$('#gallery').setAttribute('aria-busy','false');}}
 }
-function changeFilters(){if(live){posts=[];loaded=false;render();loadLive();}else{updateLocalAuthors();render();syncUrl();}}
+function changeFilters(){syncUrl(true);if(live){posts=[];loaded=false;render();loadLive();}else{updateLocalAuthors();render();}}
 const historyNotes=new Set(['history_window_unverified','unverified_exhaustion','repeated_cursor']);
 const sourceHasError=s=>['attention','retry'].includes(s.state)||['needs_attention','retry'].includes(s.catchup_status)||!!s.last_error_code&&!historyNotes.has(s.last_error_code);
 const sourceLabels={paused:'일시 중지',waiting:'첫 수집 대기',ok:'수집 정상',retry:'재시도 대기',attention:'수집 중단'};
@@ -236,14 +236,23 @@ async function load(){
  render();renderSources();syncUrl();
  }catch{if(!loaded){$('#gallery').replaceChildren();$('#count').textContent='목록 조회 실패';}$('#notice').textContent='목록을 불러오지 못했어요. 목록 새로고침으로 다시 시도해 주세요.';}finally{$('#refresh').disabled=false;$('#gallery').setAttribute('aria-busy','false');}
 }
-if(['x','instagram'].includes(params.get('platform')))$('#platform').value=params.get('platform');
-const initialAuthor=(params.get('author')||'').toLowerCase();
-if(/^(x:[a-z0-9_]{1,15}|instagram:[a-z0-9_.]{1,30})$/.test(initialAuthor)&&($('#platform').value==='all'||initialAuthor.startsWith($('#platform').value+':'))){$('#author').append(new Option('@'+initialAuthor.split(':')[1],initialAuthor));$('#author').value=initialAuthor;}
+// Restore every filter from an address: first load and browser history.
+function applyQuery(q){
+ const pick=(name,values,fallback='all')=>values.includes(q.get(name))?q.get(name):fallback;
+ platform=q.get('media')==='youtube'?'youtube':pick('platform',['x','instagram']);const youtube=platform==='youtube';
+ if(!youtube)media=pick('media',['all','video'],'image');
+ youtubeFormat=youtube?pick('youtubeFormat',['shorts','regular']):'all';
+ youtubeCategory=youtube?pick('youtubeCategory',['fancam','appearance','cosmo_live','official','other']):'all';
+ $('#kind').value=youtube?'all':pick('kind',Object.keys(kinds));
+ $('#sort').value=pick('sort',['oldest'],'newest');
+ $('#month').value=/^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(q.get('date')||'')?q.get('date'):'';
+ const wanted=(q.get('author')||'').toLowerCase(),valid=!youtube&&/^(x:[a-z0-9_]{1,15}|instagram:[a-z0-9_.]{1,30})$/.test(wanted)&&(platform==='all'||wanted.startsWith(platform+':'));
+ if(valid&&![...$('#author').options].some(o=>o.value===wanted))$('#author').append(new Option('@'+wanted.split(':')[1],wanted));
+ $('#author').value=valid?wanted:'all';
+}
+applyQuery(params);
 $('#filter-toggle').addEventListener('click',()=>{const open=$('#filter-toggle').getAttribute('aria-expanded')!=='true';$('#filter-toggle').setAttribute('aria-expanded',String(open));$('.filters').dataset.open=String(open);});
-if(Object.hasOwn(kinds,params.get('kind')))$('#kind').value=params.get('kind');
-if(params.get('sort')==='oldest')$('#sort').value='oldest';
 document.querySelectorAll('[data-sort]').forEach(b=>b.addEventListener('click',()=>{$('#sort').value=b.dataset.sort;changeFilters();}));
-if(/^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(params.get('date')||''))$('#month').value=params.get('date');
 $('#month').addEventListener('change',()=>{changeFilters();});
 $('#clear-month').addEventListener('click',()=>{$('#month').value='';changeFilters();$('#month').focus();});
 function closeMonth(focus=false){$('#month-panel').hidden=true;$('#month-trigger').setAttribute('aria-expanded','false');if(focus)$('#month-trigger').focus();}
@@ -251,12 +260,11 @@ $('#month-trigger').addEventListener('click',()=>{const open=$('#month-panel').h
 document.addEventListener('click',event=>{if(!event.target.closest('.month-filter'))closeMonth();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#month-panel').hidden){event.preventDefault();closeMonth(true);}});
 $('.month-filter').addEventListener('focusout',event=>{if(!event.currentTarget.contains(event.relatedTarget))closeMonth();});
-if(media==='youtube'){$('#kind').value='all';$('#platform').value=$('#author').value='all';}
 $('#youtube-feed-category').addEventListener('change',()=>{youtubeCategory=$('#youtube-feed-category').value;changeFilters();});
 $('#youtube-feed-format').addEventListener('change',()=>{youtubeFormat=$('#youtube-feed-format').value;changeFilters();});
-document.querySelectorAll('[data-media]').forEach(b=>b.addEventListener('click',()=>{media=b.dataset.media;if(media==='youtube'){$('#kind').value='all';$('#platform').value=$('#author').value='all';}changeFilters();}));
-$('#platform').addEventListener('change',()=>{$('#author').value='all';updateAuthorChoices(live?undefined:localAuthors());changeFilters();});
-for(const id of ['#kind','#author'])$(id).addEventListener('change',()=>{changeFilters();});$('#reset').addEventListener('click',()=>{if(media!=='youtube')media='image';youtubeFormat=youtubeCategory='all';$("#month").value='';$('#kind').value='all';$('#platform').value=$('#author').value='all';changeFilters();});$('#refresh').addEventListener('click',load);$('#open-status').addEventListener('click',()=>{$('#source-dialog').showModal();refreshSources();});$('#refresh-status').addEventListener('click',refreshSources);$('#close-status').addEventListener('click',()=>$('#source-dialog').close());
+document.querySelectorAll('[data-media]').forEach(b=>b.addEventListener('click',()=>{media=b.dataset.media;changeFilters();}));
+document.querySelectorAll('[data-platform]').forEach(b=>b.addEventListener('click',()=>{if(platform===b.dataset.platform)return;platform=b.dataset.platform;if(platform==='youtube')$('#kind').value='all';$('#author').value='all';updateAuthorChoices(live?undefined:localAuthors());changeFilters();}));
+for(const id of ['#kind','#author'])$(id).addEventListener('change',()=>{changeFilters();});$('#reset').addEventListener('click',()=>{media='image';youtubeFormat=youtubeCategory='all';$("#month").value='';$('#kind').value=$('#author').value='all';changeFilters();});$('#refresh').addEventListener('click',load);$('#open-status').addEventListener('click',()=>{$('#source-dialog').showModal();refreshSources();});$('#refresh-status').addEventListener('click',refreshSources);$('#close-status').addEventListener('click',()=>$('#source-dialog').close());
 load();
 
 async function management(path,body,method='POST'){const response=await fetch(path,{method,headers:{'Content-Type':'application/json','X-Management-Action':'manage'},body:JSON.stringify(body)});if(!response.ok){if(response.status===401||response.status===403){demote();throw Error('관리자 로그인이 필요해요.');}const messages={400:'게시물 URL과 확인 항목을 확인해 주세요.',422:'공개된 영상인지 확인해 주세요.',429:'요청이 많아요. 1분 뒤 다시 시도해 주세요.',503:'연결 설정이나 API 할당량을 확인해 주세요.',409:'수집 상태가 바뀌었거나 전체 수집이 중지돼 있어요. 상태를 확인하고 다시 시도해 주세요.'};throw Error(messages[response.status]||'저장하지 못했어요. 잠시 후 다시 시도해 주세요.');}return response.json();}
@@ -320,7 +328,8 @@ async function submitYouTube(generation){
  $('#management-message').textContent=result.existing?'이미 저장된 영상이에요. 유튜브 검토함에서 확인해 주세요.':'유튜브에 등록했어요.';
  $('#manual-url').value='';youtubeDraft=null;$('#youtube-preview').replaceChildren();$('#youtube-preview').hidden=true;$('#manual-submit').textContent='게시물 등록';manualOffset=0;if($('#manual-records').open)await refreshManual();else $('#manual-records').open=true;await load();return true;
 }
-window.addEventListener('popstate',()=>{const q=new URLSearchParams(location.search);media=['image','video','youtube'].includes(q.get('media'))?q.get('media'):'image';$('#kind').value=media==='youtube'?'all':q.get('kind')||'all';$('#source').value=media==='youtube'?'all':q.get('source')||'all';$('#month').value=q.get('date')||'';$('#sort').value=q.get('sort')==='oldest'?'oldest':'newest';load();});
+// The date text overlay listens for input. A hash-only step (skip link) keeps the current list.
+window.addEventListener('popstate',()=>{if(location.search===shownQuery)return;applyQuery(new URLSearchParams(location.search));$('#month').dispatchEvent(new Event('input',{bubbles:true}));load();});
 
 async function refreshYouTubeStatus(){
  const generation=roleGeneration;if(role!=='owner')return;

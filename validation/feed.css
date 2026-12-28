@@ -185,13 +185,11 @@ body:has(dialog[open]) .theme-launch{visibility:hidden}
 .filters{flex-wrap:wrap}
 #aux-filters{min-width:0;max-width:100%}
 #aux-filters label{min-width:0}
-#aux-filters #platform{width:134px}
 #aux-filters #kind{width:108px}
 #aux-filters #author{width:200px;text-overflow:ellipsis}
 @media(max-width:600px){
  .filters[data-open=true] #aux-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
- #aux-filters label:last-child{grid-column:1/-1}
- #aux-filters #platform,#aux-filters #kind,#aux-filters #author{width:100%;max-width:none}
+ #aux-filters #kind,#aux-filters #author{width:100%;max-width:none}
 }
 /* Enlarged text needs intrinsic masthead space and a bounded metadata track. */
 @media(max-width:600px){
@@ -202,3 +200,20 @@ body:has(dialog[open]) .theme-launch{visibility:hidden}
  .card-meta .category{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 }
 @media(max-width:480px){.feed-info:has(.sort-group){grid-template-columns:minmax(0,1fr)}}
+/* Platform tabs first, media kind second; phones place the kinds on their own row. */
+.media-tabs{flex-wrap:wrap}
+.media-kinds{display:flex;flex-wrap:wrap;gap:2px;margin-right:auto;padding-left:12px;border-left:1px solid var(--border)}
+.media-kinds button{border:0;min-width:44px;padding-inline:10px;font-size:13px;color:var(--muted)}
+.media-kinds button[aria-pressed=true]{font-weight:700;color:var(--ink)}
+.filter-toggle{margin-left:auto}
+@media(max-width:600px){.media-tabs{flex:1 0 100%}.media-kinds{padding-left:0;border-left:0}}
+/* Videos open the original post, so mark them apart from photos that enlarge here. */
+.feed-gallery .photo-frame{position:relative}
+.feed-gallery .photo-frame[data-video=true]{cursor:pointer}
+.feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::before,.feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::after{content:'';position:absolute;inset:0;margin:auto;pointer-events:none}
+.feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::before{width:44px;height:44px;border-radius:50%;background:rgb(20 26 32 / .62)}
+.feed-gallery .photo-frame[data-video=true]:has(img:not([hidden]))::after{width:14px;height:16px;left:3px;background:#fff;clip-path:polygon(0 0,100% 50%,0 100%)}
+.feed-gallery .video-duration{pointer-events:none}
+/* A single photo hides the counter and arrows; close and source stay in place. */
+.photo-viewer .photo-close{margin-left:auto}
+.photo-viewer-footer>a{grid-column:2}
