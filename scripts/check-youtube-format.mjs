@@ -7,7 +7,7 @@ import {readFeed} from '../src/feed.mjs';
 const {DB,sqlite}=testDatabase();
 for(let n=0;n<53;n++){
  const format=n<3?'shorts':'regular',id=String(n).padStart(11,'0');
- sqlite.prepare("INSERT INTO youtube_videos(video_id,metadata_json,metadata_fetched_at,decision,category,format) VALUES(?,?,unixepoch(),'kept',?,?)").run(id,JSON.stringify({title:(n===0?'서연 직캠':n===1?'Official MV':n===2?'261017 출국':n===52?'서연 코스모 라이브':format==='shorts'?'짧게 보는 무대':'무대 전체 영상')+' '+n,channelTitle:'검증용 채널',publishedAt:'2026-09-20T00:00:00.000Z',durationSeconds:format==='shorts'?200:30,thumbnailUrl:'https://i.ytimg.com/fixture.jpg'}),n===0?'fancam':n===1?'official':n===2?'other':n===52?'cosmo_live':'appearance',format);
+ sqlite.prepare("INSERT INTO youtube_videos(video_id,metadata_json,metadata_fetched_at,decision,category,format) VALUES(?,?,unixepoch(),'kept',?,?)").run(id,JSON.stringify({title:(n===0?'서연 직캠':n===1?'Official MV':n===2?'261017 출국':n===52?'서연 코스모 라이브':format==='shorts'?'짧게 보는 무대':'성수기 EP.')+' '+n,channelTitle:'검증용 채널',publishedAt:'2026-09-20T00:00:00.000Z',durationSeconds:format==='shorts'?200:30,thumbnailUrl:'https://i.ytimg.com/fixture.jpg'}),n===0?'fancam':n===1?'official':n===2?'other':n===52?'cosmo_live':'appearance',format);
 }
 let failShorts=false,delayShorts=false;
 const server=createServer(async(req,res)=>{
