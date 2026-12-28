@@ -32,6 +32,24 @@ try{for(const [width,height,review] of [[320,740,false],[390,844,false],[844,390
   await page.locator('.photo-viewer-stage').dispatchEvent('pointerdown',{pointerId:2,isPrimary:true,clientX:50,clientY:100});await page.locator('.photo-viewer-stage').dispatchEvent('pointercancel',{pointerId:2});await page.locator('.photo-viewer-stage').dispatchEvent('pointerup',{pointerId:2,isPrimary:true,clientX:180,clientY:100});assert.equal(await page.locator('.photo-viewer-count').textContent(),'2 / 3');
  }
  await page.keyboard.press('Escape');assert.equal(await page.locator('.photo-dialog').count(),0);assert.equal(await page.locator('.photo-count').textContent(),'2 / 3');assert.equal(await page.evaluate(()=>document.activeElement.className),'photo-frame');const after=await page.evaluate(()=>scrollY);assert.ok(Math.abs(after-before)<=1,`scroll before=${before} after=${after}`);
+ {
+  // Outside the photo a mouse click closes; the photo, a drag, the arrow row and touch never do.
+  const dialog=page.locator('.photo-dialog'),openAgain=async()=>{await page.locator('.photo-frame').click();await dialog.waitFor();await ready();},wide=width===1280;
+  await page.setViewportSize({width:wide?1280:width,height:wide?600:height});await openAgain();
+  const spots=await page.evaluate(()=>{const s=document.querySelector('.photo-viewer-stage').getBoundingClientRect(),i=[...document.querySelectorAll('.photo-viewer-stage img')].at(-1),k=Math.min(s.width/i.naturalWidth,s.height/i.naturalHeight),f=document.querySelector('.photo-viewer-footer').getBoundingClientRect();return {cx:s.left+s.width/2,cy:s.top+s.height/2,left:s.left+s.width/2-i.naturalWidth*k/2,top:s.top+s.height/2-i.naturalHeight*k/2,stageTop:s.top,footer:f.top+f.height/2};});
+  if(wide){
+   assert.ok(spots.left>60,'fixture leaves room beside the photo');
+   await page.mouse.click(spots.left+12,spots.cy);assert.equal(await dialog.count(),1,'photo click keeps the viewer');
+   await page.mouse.move(spots.left-30,spots.cy);await page.mouse.down();await page.mouse.move(spots.left-30,spots.cy+30);await page.mouse.up();assert.equal(await dialog.count(),1,'drag keeps the viewer');
+   await page.mouse.click(spots.cx-60,spots.footer);assert.equal(await dialog.count(),1,'near miss beside an arrow keeps the viewer');
+   await page.mouse.click(spots.left-30,spots.cy);assert.equal(await dialog.count(),0,'click beside the photo closes');assert.equal(await page.evaluate(()=>document.activeElement.className),'photo-frame');
+   await openAgain();await page.mouse.click(spots.cx,20);assert.equal(await dialog.count(),0,'click on the empty top bar closes');
+  }else{
+   const y=spots.top-spots.stageTop>20?spots.stageTop+8:20;await page.touchscreen.tap(spots.cx,y);await page.waitForTimeout(100);assert.equal(await dialog.count(),1,'tap outside the photo keeps the viewer');
+   await page.keyboard.press('Escape');
+  }
+  await page.setViewportSize({width,height});
+ }
  if(width===390&&!review){
   const fresh=async suffix=>{await page.evaluate(suffix=>{viewer.destroy();window.viewer=reviewGallery([{src:'https://photos.test/thumb2',originalSrc:'https://photos.test/original2?'+suffix,kind:'image'}]);viewer.element.classList.add('feed-gallery');document.querySelector('main').replaceChildren(viewer.element);},suffix);await page.waitForFunction(()=>document.querySelector('.photo-frame img').naturalWidth>0);};
   const previewShown=async message=>{await page.waitForFunction(()=>document.querySelector('.photo-viewer-stage img:not([hidden])')?.naturalWidth>0,null,{timeout:3000}).catch(()=>{});assert.deepEqual(await page.locator('.photo-viewer-stage img:not([hidden])').evaluateAll(es=>es.map(e=>new URL(e.src).pathname)),['/thumb2'],message);};
