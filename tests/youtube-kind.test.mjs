@@ -47,3 +47,9 @@ test('the shared kind filter includes matching YouTube videos and never fan edit
   assert.ok((await readFeed(DB,new URLSearchParams({media:'video',kind}))).posts.every(p=>p.contentKind===kind));
  }
 });
+
+test('a video the owner named is a fan edit even when its title names a concert',async t=>{
+ const {DB,sqlite}=testDatabase();t.after(()=>sqlite.close());
+ for(const id of ['mRpv3NDJHVE','otherVideo1'])sqlite.prepare("INSERT INTO youtube_videos(video_id,metadata_json,metadata_fetched_at,decision,category,format) VALUES(?,?,unixepoch(),'kept','other','regular')").run(id,JSON.stringify({title:'World Tour ANDLESS',channelTitle:'fan',publishedAt:'2026-09-22T00:00:00Z'}));
+ assert.deepEqual((await readFeed(DB,new URLSearchParams('media=youtube&youtubeCategory=fan_edit'))).posts.map(p=>p.id),['yt:mRpv3NDJHVE']);
+});

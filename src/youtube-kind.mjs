@@ -13,6 +13,8 @@ const live=['cosmo live','코스모 라이브','signal live','시그널 라이�
 const guestChannels=['onf official','한국관광공사tv','musinsa tv'];
 const guest=['special mc','스페셜 mc','musiccore','음악중심','ep.','sungjae','라디오','radio','인터뷰','interview'];
 const official=['official mv','secret base','secretbase'];
+// Single videos the user named; their titles alone would pass the rules below.
+const fanEditVideos=['mRpv3NDJHVE'];
 
 const title="COALESCE(json_extract(y.metadata_json,'$.title'),'')",channel="lower(COALESCE(json_extract(y.metadata_json,'$.channelTitle'),''))";
 // D1 allows an expression depth of 100, so word lists are compared as rows and not as an OR chain.
@@ -20,6 +22,7 @@ const has=words=>`EXISTS(SELECT 1 FROM json_each('${JSON.stringify(words)}') w W
 const from=names=>`${channel} IN (${names.map(n=>`'${n}'`).join(',')})`;
 // Expects the youtube_videos row to be aliased as y.
 export const youtubeCategorySql=`CASE
+ WHEN y.video_id IN (${fanEditVideos.map(id=>`'${id}'`).join(',')}) THEN 'fan_edit'
  WHEN ${from(['triples official','플레이콜마'])} THEN CASE WHEN y.category='cosmo_live' AND NOT ${has(live)} THEN 'official' ELSE y.category END
  WHEN ${has(edits)} THEN 'fan_edit'
  WHEN y.category IN ('fancam','other') AND NOT (${has([...cams,...events,...songs])} OR ${title} GLOB '*2[0-9][01][0-9][0-3][0-9]*' OR ${from(filming)}) THEN 'fan_edit'
