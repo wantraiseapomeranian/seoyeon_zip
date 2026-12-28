@@ -24,7 +24,8 @@ const cases=[
  ['tripleS Seoyeon-Yooyeon Edit (Havana Live ver.)','fan','shorts','official','fan_edit'],
  ['윤서연의 첫 스페셜 MC','fan','shorts','appearance','appearance'],
  ['[트리플에스] 음중 윤서연 춤 모음집','fan','regular','appearance','fan_edit'],
- ['S1 윤서연','fan','regular','other','other'],
+ ['S1 윤서연','fan','regular','other','fan_edit'],
+ ['261017 출국 박소현 윤서연','fan','regular','other','other'],
 ];
 const seed=sqlite=>cases.forEach(([title,channelTitle,format,category],i)=>sqlite.prepare("INSERT INTO youtube_videos(video_id,metadata_json,metadata_fetched_at,decision,category,format) VALUES(?,?,unixepoch(),'kept',?,?)").run('case'+String(i).padStart(7,'0'),JSON.stringify({title,channelTitle,publishedAt:'2026-09-22T00:00:00Z',durationSeconds:30,thumbnailUrl:'https://i.ytimg.com/vi/x/hqdefault.jpg'}),category,format));
 const titles=async(DB,q)=>(await readFeed(DB,new URLSearchParams(q))).posts.map(p=>p.title).sort();

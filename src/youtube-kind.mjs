@@ -19,7 +19,7 @@ const from=names=>`${channel} IN (${names.map(n=>`'${n}'`).join(',')})`;
 export const youtubeCategorySql=`CASE
  WHEN ${from(['triples official','플레이콜마'])} THEN CASE WHEN y.category='cosmo_live' AND NOT ${has(live)} THEN 'official' ELSE y.category END
  WHEN ${has(edits)} THEN 'fan_edit'
- WHEN y.category='fancam' AND NOT (${has([...cams,...events,...songs])} OR ${title} GLOB '*2[0-9][01][0-9][0-3][0-9]*' OR ${from(filming)}) THEN 'fan_edit'
+ WHEN y.category IN ('fancam','other') AND NOT (${has([...cams,...events,...songs])} OR ${title} GLOB '*2[0-9][01][0-9][0-3][0-9]*' OR ${from(filming)}) THEN 'fan_edit'
  WHEN y.category='cosmo_live' AND (y.format='shorts' OR NOT (${has(live)} OR ${from(['cosmo zip'])})) THEN 'fan_edit'
  WHEN y.category='official' AND NOT ${has(official)} THEN 'fan_edit'
  ELSE y.category END`;

@@ -420,5 +420,6 @@ media=youtube에서 youtubeCategory=all|fancam|appearance|cosmo_live|official|ot
   - 팬 편집 단어: 모음, 편집, 요약, 티어리스트, compilation, moments, edit, subliminal, reaction.
   - 직캠: 직캠·fancam·4K 등 촬영 표기, 6자리 날짜, 행사 이름, 곡명, 촬영·방송 채널 중 하나가 있어야 한다.
   - COSMO 라이브: 일반 영상이며 제목의 코스모 라이브 표기나 cosmo zip 채널이 있어야 한다. 쇼츠는 라이브를 잘라낸 클립이라 팬 편집이다.
-  - 외부 출연·기타는 팬 편집 단어가 있을 때만 옮긴다.
+  - 기타: 직캠과 같은 근거가 없으면 팬 편집이다.
+  - 외부 출연은 팬 편집 단어가 있을 때만 옮긴다.
   - 공통 종류 필터에서는 직캠→직찍·직캠, COSMO 라이브→COSMO, 공식→공식으로 연결한다. 팬 편집·외부 출연·기타는 기타다.
