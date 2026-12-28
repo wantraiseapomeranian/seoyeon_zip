@@ -55,7 +55,7 @@ async function fetchSourceState(){
  if(!response.ok)throw Error('status');const data=await response.json();if(!Array.isArray(data.sources))throw Error('shape');
  if(generation!==roleGeneration||endpoint!==sourceEndpoint())throw Error('stale');return data.sources;
 }
-function syncUrl(push=false){const q=new URLSearchParams();if(['127.0.0.1','localhost'].includes(location.hostname)&&params.get('data')==='live')q.set('data','live');if($("#month").value)q.set("date",$("#month").value);if($("#sort").value==="oldest")q.set("sort","oldest");q.set('media',platform==='youtube'?'youtube':media);if(platform==='youtube'&&youtubeFormat!=='all')q.set('youtubeFormat',youtubeFormat);if(platform==='youtube'&&youtubeCategory!=='all')q.set('youtubeCategory',youtubeCategory);if($('#kind').value!=='all')q.set('kind',$('#kind').value);if(platform!=='youtube'){if(platform!=='all')q.set('platform',platform);if($('#author').value!=='all')q.set('author',$('#author').value);}const query='?'+q;if(push&&query!==location.search)history.pushState(null,'','/'+query);else history.replaceState(null,'',`/${query}${location.hash}`);shownQuery=location.search;}
+function syncUrl(push=false){const q=new URLSearchParams();if(['127.0.0.1','localhost'].includes(location.hostname)&&params.get('data')==='live')q.set('data','live');if($("#month").value)q.set("date",$("#month").value);if($("#sort").value==="oldest")q.set("sort","oldest");q.set('media',platform==='youtube'?'youtube':media);if(platform==='youtube'&&youtubeFormat!=='all')q.set('youtubeFormat',youtubeFormat);if(platform==='youtube'&&youtubeCategory!=='all')q.set('youtubeCategory',youtubeCategory);if($('#kind').value!=='all')q.set('kind',$('#kind').value);if(platform!=='youtube'){if(platform!=='all')q.set('platform',platform);if($('#author').value!=='all')q.set('author',$('#author').value);}const query='?'+q;if(push&&query!==location.search){history.scrollRestoration='manual';history.pushState(null,'','/'+query);}else history.replaceState(null,'',`/${query}${location.hash}`);shownQuery=location.search;}
 function displayCaption(text){
  const repeated=new Set();const contextTags=new Set(['triples','트리플에스','윤서연','seoyeon','서연','ソヨン']);
  return text.replace(/(^|\s)#([\p{L}\p{N}_]+)/gu,(match,space,tag)=>{
@@ -170,7 +170,9 @@ async function loadLive(append=false){
  }catch(error){if(version!==requestVersion)return;if(!append){$('#gallery').replaceChildren();$('#count').textContent='목록 조회 실패';}$('#notice').textContent=error.message==='auth'?'로그인이 만료됐어요. 페이지를 새로고침해 로그인해 주세요.':'목록을 불러오지 못했어요. 다시 시도해 주세요.';}
   finally{if(version===requestVersion){$('#refresh').disabled=false;more.removeAttribute('aria-disabled');$('#gallery').setAttribute('aria-busy','false');}}
 }
-function changeFilters(){syncUrl(true);if(live){posts=[];loaded=false;render();loadLive();}else{updateLocalAuthors();render();}}
+// With the tab row pinned, a different list must not open halfway down.
+function scrollToList(){const top=$('main').offsetTop;if(scrollY>top)scrollTo(0,top);}
+function changeFilters(){syncUrl(true);scrollToList();if(live){posts=[];loaded=false;render();loadLive();}else{updateLocalAuthors();render();}}
 const historyNotes=new Set(['history_window_unverified','unverified_exhaustion','repeated_cursor']);
 const sourceHasError=s=>['attention','retry'].includes(s.state)||['needs_attention','retry'].includes(s.catchup_status)||!!s.last_error_code&&!historyNotes.has(s.last_error_code);
 const sourceLabels={paused:'일시 중지',waiting:'첫 수집 대기',ok:'수집 정상',retry:'재시도 대기',attention:'수집 중단'};
@@ -329,7 +331,7 @@ async function submitYouTube(generation){
  $('#manual-url').value='';youtubeDraft=null;$('#youtube-preview').replaceChildren();$('#youtube-preview').hidden=true;$('#manual-submit').textContent='게시물 등록';manualOffset=0;if($('#manual-records').open)await refreshManual();else $('#manual-records').open=true;await load();return true;
 }
 // The date text overlay listens for input. A hash-only step (skip link) keeps the current list.
-window.addEventListener('popstate',()=>{if(location.search===shownQuery)return;applyQuery(new URLSearchParams(location.search));$('#month').dispatchEvent(new Event('input',{bubbles:true}));load();});
+window.addEventListener('popstate',()=>{if(location.search===shownQuery)return;applyQuery(new URLSearchParams(location.search));$('#month').dispatchEvent(new Event('input',{bubbles:true}));scrollToList();load();});
 
 async function refreshYouTubeStatus(){
  const generation=roleGeneration;if(role!=='owner')return;

@@ -217,3 +217,8 @@ body:has(dialog[open]) .theme-launch{visibility:hidden}
 /* A single photo hides the counter and arrows; close and source stay in place. */
 .photo-viewer .photo-close{margin-left:auto}
 .photo-viewer-footer>a{grid-column:2}
+/* Tabs stay reachable down the list; very short screens (landscape phones, strong zoom, large default text) keep the space. */
+@media(min-height:30em){.filters{position:sticky;top:0;z-index:4;background:var(--bg)}html:has(.filters){scroll-padding-top:72px}}
+@media(min-height:30em) and (max-width:600px){html:has(.filters){scroll-padding-top:120px}}
+/* With a mouse the arrows sit together under the photo; on phones they stay at the thumb edges. */
+@media(min-width:601px) and (pointer:fine){.photo-viewer-footer{grid-template-columns:44px auto 44px;justify-content:center}}

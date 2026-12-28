@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const browser=await chromium.launch({channel:'chrome',headless:true});
 mkdirSync('.local/photo-viewer',{recursive:true});
 try{for(const [width,height,review] of [[320,740,false],[390,844,false],[844,390,false],[1280,900,false],[390,844,true]]){
- const page=await browser.newPage({viewport:{width,height},hasTouch:true}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const page=await browser.newPage({viewport:{width,height},hasTouch:width!==1280}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  let fail=false,slow=false;const held=[];
  await page.route('https://photos.test/**',async r=>{if(slow&&r.request().url().includes('/original2')){held.push(r);return;}await r.fulfill(fail&&r.request().url().includes('/original2')?{status:404,body:''}:{contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${r.request().url().endsWith('2')?1600:900}" height="${r.request().url().endsWith('2')?900:1400}"><rect width="100%" height="100%" fill="#8cbcd6"/><circle cx="450" cy="430" r="220" fill="#e5f1f8"/></svg>`});});
  await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main style="margin-top:650px;margin-bottom:1100px;max-width:400px"></main>');
@@ -15,6 +15,7 @@ try{for(const [width,height,review] of [[320,740,false],[390,844,false],[844,390
  const frame=await page.locator('.photo-frame').boundingBox();await page.mouse.click(frame.x+frame.width/2,frame.y+frame.height/2);await page.locator('.photo-dialog[open]').waitFor();
  const box=await page.locator('.photo-dialog').boundingBox();assert.ok(box.width>=width-2&&box.height>=height-2,'viewer uses the whole viewport');
  const footerArrows=await page.locator('.photo-viewer-arrow').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:innerWidth-r.right,bottom:innerHeight-r.bottom};}));assert.ok(footerArrows.every(r=>r.bottom>=32&&r.left>=24&&r.right>=24),'footer controls stay clear of rounded screen corners even with zero safe-area insets');
+ if(width===1280)assert.ok(footerArrows[0].left>width/2-160&&footerArrows[1].right>width/2-160,'desktop arrows sit together under the photo: '+JSON.stringify(footerArrows));if(width===390)assert.ok(footerArrows[0].left<=32&&footerArrows[1].right<=32,'phone arrows stay within thumb reach');
  const ready=()=>page.waitForFunction(()=>{const im=[...document.querySelectorAll('.photo-viewer-stage img')].at(-1);return im&&!im.hidden&&im.complete&&im.naturalWidth>0;});await ready();
  assert.equal(await page.locator('.photo-viewer-count').textContent(),'1 / 3');await page.getByRole('button',{name:'다음 사진',exact:true}).click();await ready();assert.equal(await page.locator('.photo-viewer-count').textContent(),'2 / 3');
  await page.screenshot({path:`.local/photo-viewer/${review?'review-':''}${width}.png`});
