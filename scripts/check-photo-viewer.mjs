@@ -37,7 +37,10 @@ try{for(const [width,height,review] of [[320,740,false],[390,844,false],[844,390
   const dialog=page.locator('.photo-dialog'),openAgain=async()=>{await page.locator('.photo-frame').click();await dialog.waitFor();await ready();},wide=width===1280;
   await page.setViewportSize({width:wide?1280:width,height:wide?600:height});await openAgain();
   const spots=await page.evaluate(()=>{const s=document.querySelector('.photo-viewer-stage').getBoundingClientRect(),i=[...document.querySelectorAll('.photo-viewer-stage img')].at(-1),k=Math.min(s.width/i.naturalWidth,s.height/i.naturalHeight),f=document.querySelector('.photo-viewer-footer').getBoundingClientRect();return {cx:s.left+s.width/2,cy:s.top+s.height/2,left:s.left+s.width/2-i.naturalWidth*k/2,top:s.top+s.height/2-i.naturalHeight*k/2,stageTop:s.top,footer:f.top+f.height/2};});
+  const background=await dialog.evaluate(e=>getComputedStyle(e).backgroundColor);assert.equal(/rgba\(0, 0, 0, 0\.8\)/.test(background),wide,'only mouse screens show the list dimmed behind: '+background);
   if(wide){
+   const cursor=async(x,y)=>{await page.mouse.move(x,y);return dialog.evaluate(e=>getComputedStyle(e.querySelector('.photo-viewer-stage')).cursor);};
+   assert.equal(await cursor(spots.left-30,spots.cy),'pointer','the closing area shows a hand');await page.screenshot({path:`.local/photo-viewer/${review?'review-':''}dim.png`});assert.notEqual(await cursor(spots.cx,spots.cy),'pointer');assert.notEqual(await cursor(spots.cx-60,spots.footer),'pointer');
    assert.ok(spots.left>60,'fixture leaves room beside the photo');
    await page.mouse.click(spots.left+12,spots.cy);assert.equal(await dialog.count(),1,'photo click keeps the viewer');
    await page.mouse.move(spots.left-30,spots.cy);await page.mouse.down();await page.mouse.move(spots.left-30,spots.cy+30);await page.mouse.up();assert.equal(await dialog.count(),1,'drag keeps the viewer');
