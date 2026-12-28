@@ -50,10 +50,15 @@ test('a renamed file is accepted only for a single video, and carousels match by
 test('deleted, foreign, wrong-author and hidden posts store nothing and are not requested again',async t=>{
  const s=await setup(t,['Gone_1','Moved_1','Owner_1','Hidden_1'].map((c,i)=>video(c,'v'+i)));
  s.request();await s.step();s.sqlite.exec("UPDATE instagram_review SET status='excluded' WHERE code='Hidden_1'");
- s.rows=[{error:'not_found',inputUrl:'https://www.instagram.com/p/Gone_1/'},video('Other_1','v1',live),video('Owner_1','v2',live,{ownerUsername:'someone'}),video('Hidden_1','v3',live)];
+ s.rows=[{error:'not_found',inputUrl:'https://www.instagram.com/p/Gone_1/'},video('Other_1','v1',live),video('Owner_1','other',live,{ownerUsername:'someone'}),video('Hidden_1','v3',live)];
  const result=await s.step();assert.equal(result.status,'done');assert.equal(result.saved,0);assert.deepEqual(s.saved(),[]);
  assert.deepEqual([...result.failed].sort(),['Gone_1','Moved_1','Owner_1']);
  s.request();assert.equal((await s.step()).requested,0);assert.equal(s.starts.length,1);assert.equal(s.state(),'done');
+});
+
+test('a renamed account keeps its cover when the file is the same',async t=>{
+ const s=await setup(t,[video('Video_1','one')]);s.request();await s.step();s.rows=[video('Video_1','one',live,{ownerUsername:'new.name'})];
+ assert.equal((await s.step()).saved,1);assert.deepEqual(s.saved(),['Video_1/one.jpg']);
 });
 
 test('an uncertain start is never repeated, while a refused start stops with its reason',async t=>{

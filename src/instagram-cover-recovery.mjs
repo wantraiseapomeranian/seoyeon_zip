@@ -47,16 +47,16 @@ export async function recoverInstagramCovers(env,{fetcher=fetch}={}){
  const posts=new Map((await DB.prepare('SELECT code,data FROM instagram_review WHERE code IN (SELECT value FROM json_each(?))').bind(job.codes_json).all()).results.map(r=>[r.code,JSON.parse(r.data)]));
  const fresh=new Map();
  for(const row of rows){
-  // Instagram can answer with an error or another post; only the requested post by its stored author counts.
+  // Instagram can answer with an error or another post; only the requested post counts.
   if(row?.error||!codes.includes(row?.shortCode))continue;
-  try{const post=normalize(row);if(post.author.toLowerCase()===(posts.get(post.code)?.author??'').toLowerCase())fresh.set(post.code,post.media);}catch{}
+  try{const post=normalize(row);fresh.set(post.code,{media:post.media,sameAuthor:post.author.toLowerCase()===(posts.get(post.code)?.author??'').toLowerCase()});}catch{}
  }
  let saved=0,renamed=0;const failed=new Set();
  for(const v of wanted){
-  const media=fresh.get(v.code)??[];
+  const {media,sameAuthor}=fresh.get(v.code)??{media:[]};
   let found=media.find(m=>coverPath(v.code,m.previewUrl)===v.path);
-  // A post with a single video has only one possible cover, even under a new file name.
-  if(!found&&media.length===1&&posts.get(v.code).media.length===1&&media[0].kind==='video'){found=media[0];renamed++;}
+  // A post with a single video has only one possible cover, even under a new file name, unless the author also differs.
+  if(!found&&sameAuthor&&media.length===1&&posts.get(v.code).media.length===1&&media[0].kind==='video'){found=media[0];renamed++;}
   try{if(!found)throw Error('cover_missing');saved+=await storeCover(DB,{...v,url:found.previewUrl},fetcher);}catch{failed.add(v.code);}
  }
  const result={requested:codes.length,returned:fresh.size,saved,renamed,failed:[...failed]};
