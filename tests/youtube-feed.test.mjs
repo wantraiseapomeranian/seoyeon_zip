@@ -7,7 +7,7 @@ test('YouTube tab pages identical dates without duplicates',async()=>{const {DB,
 
 function video(sqlite,n,format,{decision='kept',date='2026-09-20T00:00:00.000Z',fresh=true,category='appearance'}={}){
  const id=String(n).padStart(11,'0');
- sqlite.prepare("INSERT INTO youtube_videos(video_id,metadata_json,metadata_fetched_at,decision,category,format) VALUES(?,?,?,?,?,?)").run(id,JSON.stringify({title:{fancam:'직캠',cosmo_live:'코스모 라이브',official:'Official MV',other:'261017 출국'}[category]??'fixture',channelTitle:'fixture',publishedAt:date,durationSeconds:format==='shorts'?200:30}),fresh?Math.floor(Date.now()/1000):0,decision,category,format);
+ sqlite.prepare("INSERT INTO youtube_videos(video_id,metadata_json,metadata_fetched_at,decision,category,format) VALUES(?,?,?,?,?,?)").run(id,JSON.stringify({title:{fancam:'직캠',cosmo_live:'코스모 라이브',official:'Official MV',other:'261017 출국',appearance:'스페셜 MC'}[category]??'fixture',channelTitle:'fixture',publishedAt:date,durationSeconds:format==='shorts'?200:30}),fresh?Math.floor(Date.now()/1000):0,decision,category,format);
  return 'yt:'+id;
 }
 test('YouTube format filters use reviewed classification, keep visibility and count all pages',async()=>{

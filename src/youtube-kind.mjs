@@ -9,6 +9,9 @@ const songs=['rising','addicted','mr.mr','mr. mr','미스터미스터','girls ne
 // Channels that film or broadcast stages but do not always say so in the title.
 const filming=['비니콩','펌킨이야','kioku','mbckpop','sbskpop zoom','kbs kpop','m2'];
 const live=['cosmo live','코스모 라이브','signal live','시그널 라이브'];
+// Real guest appearances: the programme's own channel, or a programme named in the title.
+const guestChannels=['onf official','한국관광공사tv','musinsa tv'];
+const guest=['special mc','스페셜 mc','musiccore','음악중심','ep.','sungjae','라디오','radio','인터뷰','interview'];
 const official=['official mv','secret base','secretbase'];
 
 const title="COALESCE(json_extract(y.metadata_json,'$.title'),'')",channel="lower(COALESCE(json_extract(y.metadata_json,'$.channelTitle'),''))";
@@ -22,6 +25,7 @@ export const youtubeCategorySql=`CASE
  WHEN y.category IN ('fancam','other') AND NOT (${has([...cams,...events,...songs])} OR ${title} GLOB '*2[0-9][01][0-9][0-3][0-9]*' OR ${from(filming)}) THEN 'fan_edit'
  WHEN y.category='cosmo_live' AND (y.format='shorts' OR NOT (${has(live)} OR ${from(['cosmo zip'])})) THEN 'fan_edit'
  WHEN y.category='official' AND NOT ${has(official)} THEN 'fan_edit'
+ WHEN y.category='appearance' AND NOT (${has(guest)} OR ${from(guestChannels)}) THEN 'fan_edit'
  ELSE y.category END`;
 // The same decision in the words of the shared kind filter; expects the post row to be aliased as p.
 export const youtubeKindSql=`(SELECT CASE ${youtubeCategorySql} WHEN 'fancam' THEN 'fansite' WHEN 'cosmo_live' THEN 'cosmo' WHEN 'official' THEN 'official' ELSE 'other' END FROM youtube_videos y WHERE y.video_id=substr(p.id,4))`;
