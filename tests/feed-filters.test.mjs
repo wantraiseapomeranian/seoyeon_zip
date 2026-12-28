@@ -34,7 +34,7 @@ test('author options use the entire visible platform, including authors beyond p
  assert.equal(result.posts.length,48);assert.ok(result.authors.some(a=>a.value==='x:late_author'));
  assert.deepEqual(result.authors.map(a=>a.value).sort(),['x:firstauthor','x:late_author']);
  const empty=await query(DB,{platform:'instagram',date:'2000-01-01'});
- assert.equal(empty.total,0);assert.deepEqual(empty.authors,[{value:'instagram:dot.name',platform:'instagram',handle:'dot.name'}]);
+ assert.equal(empty.total,0);assert.deepEqual(empty.authors,[{value:'instagram:dot.name',platform:'instagram',handle:'dot.name',count:1}]);
  assert.equal((await query(DB,{platform:'instagram',kind:'cosmo'})).total,1);
 });
 

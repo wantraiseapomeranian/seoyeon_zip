@@ -247,3 +247,5 @@ body:has(dialog[open]) .theme-launch{visibility:hidden}
  .filters .selects{display:none;flex:1 0 100%}
  .filters[data-open=true] .selects{display:flex}
 }
+/* Without the kind choice the account select takes its place. */
+@media(max-width:600px){#aux-filters label[hidden]+label{grid-column:1/-1}}

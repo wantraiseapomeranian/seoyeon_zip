@@ -26,6 +26,6 @@ test('manual-only page preserves its author choices and omits unrelated X duplic
  sqlite.prepare('INSERT INTO manual_posts(id,canonical_url,data,created_at) VALUES(?,?,?,?)').run(post.id,'https://x.com/writer/status/99',JSON.stringify(post),post.publishedAt);
  const trace=traced(DB),result=await readFeed(trace.DB,new URLSearchParams({media:'image',platform:'x'}));
  assert.equal(result.total,1);assert.equal(result.nextCursor,null);assert.deepEqual(result.posts,[{...post,duplicateSources:[]}]);
- assert.deepEqual(result.authors,[{platform:'x',handle:'writer',value:'x:writer'}]);
+ assert.deepEqual(result.authors,[{platform:'x',handle:'writer',value:'x:writer',count:1}]);
  assert.equal(trace.sql.some(sql=>sql.includes('WITH photos')),false);
 });
