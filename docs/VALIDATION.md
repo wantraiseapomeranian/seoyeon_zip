@@ -1676,3 +1676,4 @@ CSS만 수정. 로컬 320/390/1280px 표본 검증에서 28×28px 버튼, 안내
 - 2026-12-28 유튜브 기타의 팬 편집 분리(배포 전): fix/youtube-other-fan-edits. 사용자 지적에 따라 기타에도 직캠과 같은 근거를 요구. 조사한 실제 제목 기준 기타 15→2건, 팬 편집 102→113건 예상. 새 검사가 기존 코드에서 실패한 뒤 통과. Node 421건 중 420건 통과, browser guard 1건은 동시 실행 중 30초 초과 후 단독 통과. runtime feed batch·youtube-format·feed-filters 통과.
 - 2026-12-28 유튜브 외부 출연의 팬 편집 분리(배포 전): fix/youtube-appearance-fan-edits. 사용자 승인. 새 검사가 기존 코드에서 실패한 뒤 통과. Node 전체와 runtime feed batch·youtube-format·feed-filters·check-youtube 통과.
 - 2026-12-28 유튜브 영상 1건 팬 편집 지정(배포 전): fix/youtube-single-fan-edit. 사용자 지정. 새 검사가 기존 코드에서 실패한 뒤 통과. Node 전체와 runtime feed batch 통과.
+- 2026-12-28 인스타 영상 표지 저장(배포 전): feat/instagram-covers. 새 검사가 구현 전 실패한 뒤 통과. 저장·제공·숨김 즉시 차단·삭제·형식과 크기 거부·비공개 설정 확인. Node 427/427, workerd D1에서 전체 마이그레이션 적용과 이미지 저장·응답 일치 확인. 0039는 새 테이블만 추가한다.
