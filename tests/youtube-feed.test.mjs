@@ -55,3 +55,16 @@ test('YouTube categories combine with format, visibility, totals and cursor scop
   for(const q of ['media=youtube&youtubeCategory=bad','media=image&youtubeCategory=fancam','youtubeCategory=official'])await assert.rejects(readFeed(DB,new URLSearchParams(q)),{message:'invalid_feed_query',status:400});
  }finally{sqlite.close();}
 });
+
+test('Author choices carry counts for the selected platform and media, busiest first',async()=>{
+ const {DB,sqlite}=testDatabase();try{
+  const add=(id,author,kind)=>sqlite.prepare('INSERT INTO posts VALUES(?,?)').run('x:'+id,JSON.stringify({id:'x:'+id,authorHandle:author,observedViaSource:author,canonicalUrl:'https://x.com/'+author+'/status/'+id,publishedAt:'2026-09-20T00:00:00Z',contentKind:'other',caption:'',media:[{kind,previewUrl:'https://pbs.twimg.com/media/'+id+'.jpg'}]}));
+  add(1,'alpha','image');add(2,'Busy','image');add(3,'busy','image');add(4,'Busy','video');video(sqlite,1,'regular');
+  const authors=async query=>(await readFeed(DB,new URLSearchParams(query))).authors.map(a=>[a.value,a.count]);
+  assert.deepEqual(await authors(''),[['x:busy',3],['x:alpha',1]]);
+  assert.deepEqual(await authors('media=image'),[['x:busy',2],['x:alpha',1]]);
+  assert.deepEqual(await authors('media=video&platform=x'),[['x:busy',1]]);
+  assert.deepEqual(await authors('media=image&author=x:alpha'),[['x:busy',2],['x:alpha',1]],'choices ignore the selected author');
+  assert.deepEqual(await authors('media=youtube'),[]);
+ }finally{sqlite.close();}
+});

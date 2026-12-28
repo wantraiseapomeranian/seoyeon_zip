@@ -26,7 +26,8 @@ export async function readFeed(db, params) {
   if(media==='youtube')where.push("json_extract(p.data,'$.platform')='youtube'");
   if(youtubeFormat!=='all'){where.push("EXISTS (SELECT 1 FROM youtube_videos y WHERE y.video_id=substr(p.id,4) AND y.format=?)");args.push(youtubeFormat);}
   if(youtubeCategory!=='all'){where.push("EXISTS (SELECT 1 FROM youtube_videos y WHERE y.video_id=substr(p.id,4) AND y.category=?)");args.push(youtubeCategory);}
-  if(media!=='all'&&media!=='youtube')where.push(`EXISTS (SELECT 1 FROM json_each(p.data,'$.media') m WHERE json_extract(m.value,'$.kind') ${media==='image'?"= 'image'":"IN ('video','gif')"})`);
+  // Applied once per visible post, then shared by the feed and the author counts.
+  const mediaWhere=['image','video'].includes(media)?` WHERE EXISTS (SELECT 1 FROM json_each(p.data,'$.media') m WHERE json_extract(m.value,'$.kind') ${media==='image'?"= 'image'":"IN ('video','gif')"})`:'';
   if(dayRange){where.push(`${dateSql}>=? AND ${dateSql}<?`);args.push(...dayRange);}
   else if(month){
     const start=new Date(`${month}-01T00:00:00+09:00`);
@@ -44,27 +45,28 @@ export async function readFeed(db, params) {
   }
   const direction=sort==='oldest'?'ASC':'DESC';
   const pageCondition=cursor?` WHERE (${dateSql}${sort==='oldest'?'>':'<'}? OR (${dateSql}=? AND p.id>?))`:'';
-  // Author choices come from all visible posts on the platform, independently
-  // of the selected day, kind, author and page. Never expose review-only authors.
+  // Author choices and counts come from all visible posts for the platform and
+  // media, independently of the selected day, kind, author and page. Never expose review-only authors.
   const availableWhere=platform!=='all'?` WHERE ${platformSql}=?`:media==='youtube'?` WHERE ${platformSql}='youtube'`:media==='image'?` WHERE ${platformSql}!='youtube'`:'';
   const [{results:rows},stateResult]=await db.batch([
     db.prepare(`WITH available AS MATERIALIZED (SELECT p.id,p.data FROM managed_feed_posts p${availableWhere}),
-      feed AS MATERIALIZED (SELECT p.id,p.data FROM available p${condition()}),
+      matched AS MATERIALIZED (SELECT p.id,p.data FROM available p${mediaWhere}),
+      feed AS MATERIALIZED (SELECT p.id,p.data FROM matched p${condition()}),
       page AS (SELECT p.id,p.data FROM feed p${pageCondition} ORDER BY ${dateSql} ${direction},p.id ASC LIMIT 49)
       SELECT * FROM (
        SELECT 0 AS section,NULL AS id,NULL AS data,COUNT(*) AS count FROM feed
        UNION ALL SELECT 1,id,data,NULL FROM page
-       UNION ALL SELECT 2,NULL,json_object('platform',${platformSql},'handle',MIN(json_extract(p.data,'$.authorHandle'))),NULL
-        FROM available p WHERE ${platformSql} IN ('x','instagram') AND COALESCE(json_extract(p.data,'$.authorHandle'),'')!=''
+       UNION ALL SELECT 2,NULL,json_object('platform',${platformSql},'handle',MIN(json_extract(p.data,'$.authorHandle'))),COUNT(*)
+        FROM matched p WHERE ${platformSql} IN ('x','instagram') AND COALESCE(json_extract(p.data,'$.authorHandle'),'')!=''
         GROUP BY ${platformSql},lower(json_extract(p.data,'$.authorHandle'))
       ) ORDER BY section,json_extract(data,'$.publishedAt') ${direction},id ASC`)
       .bind(...(platform==='all'?[]:[platform]),...args,...(cursor?[cursor.date,cursor.date,cursor.id]:[])),
     db.prepare('SELECT MAX(last_success_at) AS latest FROM collection_state')
   ]);
   const total=rows[0],results=rows.filter(r=>r.section===1),state=stateResult.results[0];
-  const authors=rows.filter(r=>r.section===2).map(r=>JSON.parse(r.data))
+  const authors=rows.filter(r=>r.section===2).map(r=>({...JSON.parse(r.data),count:r.count}))
     .filter(a=>(a.platform==='x'?/^[A-Za-z0-9_]{1,15}$/:/^[A-Za-z0-9_.]{1,30}$/).test(a.handle))
-    .map(a=>({...a,value:a.platform+':'+a.handle.toLowerCase()})).sort((a,b)=>a.value.localeCompare(b.value));
+    .map(a=>({...a,value:a.platform+':'+a.handle.toLowerCase()})).sort((a,b)=>b.count-a.count||a.value.localeCompare(b.value));
   const page=results.slice(0,48), posts=await instagramPreviewUrls(db,page.map(r=>JSON.parse(r.data)));
   // Only IDs from posts can match x_photo_rows; automatic Instagram, YouTube
   // and manual-only rows cannot receive this query's duplicate source links.

@@ -95,15 +95,20 @@ let authorChoicesReady=false;
 function updateAuthorChoices(authors){
  const select=$('#author'),current=select.value;
  const choices=Array.isArray(authors)?authors.filter(a=>a&&['x','instagram'].includes(a.platform)&&typeof a.handle==='string'&&a.value===a.platform+':'+a.handle.toLowerCase()&&(platform==='all'||a.platform===platform)):[];
- select.replaceChildren(new Option('모든 계정','all'),...choices.map(a=>new Option('@'+a.handle+(platform==='all'?' · '+(a.platform==='x'?'X':'Instagram'):''),a.value)));
- if(current!=='all'&&!choices.some(a=>a.value===current))select.append(new Option('@'+current.split(':')[1],current));
+ const options=list=>list.map(a=>new Option('@'+a.handle+(platform==='all'?' · '+(a.platform==='x'?'X':'Instagram'):'')+(Number.isInteger(a.count)?` (${a.count})`:''),a.value));
+ const main=choices.filter(a=>a.count>=10),rest=choices.filter(a=>!(a.count>=10));
+ const grouped=main.length&&rest.length?[['주요 계정',main],['그 외 계정',rest]].map(([label,list])=>{const group=node('optgroup');group.label=label;group.append(...options(list));return group;}):options(choices);
+ select.replaceChildren(new Option('모든 계정','all'),...grouped);
+ if(current!=='all'&&!choices.some(a=>a.value===current))select.append(new Option('@'+current.split(':')[1]+(Array.isArray(authors)?' (0)':''),current));
  select.value=current;authorChoicesReady=Array.isArray(authors);select.disabled=platform==='youtube'||!authorChoicesReady;
 }
 function localAuthors(){return [...new Map(posts.filter(p=>p.platform!=='youtube'&&p.authorHandle).map(p=>{const platform=p.platform||'x',handle=p.authorHandle,value=platform+':'+handle.toLowerCase();return [value,{platform,handle,value}];})).values()].sort((a,b)=>a.value.localeCompare(b.value));}
 function updateLocalAuthors(){updateAuthorChoices(localAuthors());}
+const hasKinds=()=>platform==='all'||platform==='x';
 function renderFilterControls(){
  const youtube=platform==='youtube';
- $('#kind').disabled=youtube;$('#author').disabled=youtube||!authorChoicesReady;
+ // Almost every Instagram post has no kind, so the choice only appears where it narrows the list.
+ $('#kind').disabled=!hasKinds();$('#kind').closest('label').hidden=!hasKinds();$('#author').disabled=youtube||!authorChoicesReady;
  $('#aux-filters').hidden=$('.media-kinds').hidden=youtube;
  $('#filter-toggle').setAttribute('aria-controls',youtube?'youtube-formats':'aux-filters');
  $('#youtube-formats').hidden=!youtube;
@@ -245,7 +250,7 @@ function applyQuery(q){
  if(!youtube)media=pick('media',['all','video'],'image');
  youtubeFormat=youtube?pick('youtubeFormat',['shorts','regular']):'all';
  youtubeCategory=youtube?pick('youtubeCategory',['fancam','appearance','cosmo_live','official','other']):'all';
- $('#kind').value=youtube?'all':pick('kind',Object.keys(kinds));
+ $('#kind').value=hasKinds()?pick('kind',['cosmo','fansite','official']):'all';
  $('#sort').value=pick('sort',['oldest'],'newest');
  $('#month').value=/^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(q.get('date')||'')?q.get('date'):'';
  const wanted=(q.get('author')||'').toLowerCase(),valid=!youtube&&/^(x:[a-z0-9_]{1,15}|instagram:[a-z0-9_.]{1,30})$/.test(wanted)&&(platform==='all'||wanted.startsWith(platform+':'));
@@ -265,7 +270,7 @@ $('.month-filter').addEventListener('focusout',event=>{if(!event.currentTarget.c
 $('#youtube-feed-category').addEventListener('change',()=>{youtubeCategory=$('#youtube-feed-category').value;changeFilters();});
 $('#youtube-feed-format').addEventListener('change',()=>{youtubeFormat=$('#youtube-feed-format').value;changeFilters();});
 document.querySelectorAll('[data-media]').forEach(b=>b.addEventListener('click',()=>{media=b.dataset.media;changeFilters();}));
-document.querySelectorAll('[data-platform]').forEach(b=>b.addEventListener('click',()=>{if(platform===b.dataset.platform)return;platform=b.dataset.platform;if(platform==='youtube')$('#kind').value='all';$('#author').value='all';updateAuthorChoices(live?undefined:localAuthors());changeFilters();}));
+document.querySelectorAll('[data-platform]').forEach(b=>b.addEventListener('click',()=>{if(platform===b.dataset.platform)return;platform=b.dataset.platform;if(!hasKinds())$('#kind').value='all';$('#author').value='all';updateAuthorChoices(live?undefined:localAuthors());changeFilters();}));
 for(const id of ['#kind','#author'])$(id).addEventListener('change',()=>{changeFilters();});$('#reset').addEventListener('click',()=>{media='image';youtubeFormat=youtubeCategory='all';$("#month").value='';$('#kind').value=$('#author').value='all';changeFilters();});$('#refresh').addEventListener('click',load);$('#open-status').addEventListener('click',()=>{$('#source-dialog').showModal();refreshSources();});$('#refresh-status').addEventListener('click',refreshSources);$('#close-status').addEventListener('click',()=>$('#source-dialog').close());
 load();
 
