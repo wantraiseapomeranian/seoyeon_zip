@@ -1,6 +1,6 @@
 import {readXReview} from './x-review-query.mjs';
 import {requireActor,auditFailure} from './review-audit.mjs';
-import {decideXPost,decidePhotos} from './review-mutations.mjs';
+import {decideXPost,decidePhotos,setXKind} from './review-mutations.mjs';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function handleXReview(request,env,context){
  const url=new URL(request.url),DB=env.DB;
@@ -16,6 +16,7 @@ export async function handleXReview(request,env,context){
  let value;try{value=JSON.parse(text);}catch{return reply({error:'invalid_input'},400);}
  try {
   const actor=requireActor(context);
+  if(value?.action==='kind')return reply(await setXKind(DB,value));
   return reply(await (['merge','unmerge','different'].includes(value?.action)?decidePhotos(DB,value,actor):decideXPost(DB,value,actor)));
  }catch(error){return auditFailure(error);}
 }

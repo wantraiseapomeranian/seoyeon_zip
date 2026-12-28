@@ -31,6 +31,14 @@ try{
   mode='network';await openHide.click();await page.getByRole('button',{name:'판단 저장',exact:true}).click();await page.getByRole('button',{name:'같은 요청 다시 시도',exact:true}).click();await page.locator('.decision-dialog').waitFor({state:'detached'});assert.deepEqual(writes.at(-1),writes.at(-2));
   mode='409';await openHide.click();await page.getByRole('button',{name:'판단 저장',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#decision-error')?.textContent.includes('새로고침'));assert.equal(await page.getByRole('button',{name:'같은 요청 다시 시도',exact:true}).isDisabled(),true);await page.keyboard.press('Escape');mode='ok';
   async function decide(label,reasonCode,expected){await page.getByRole('button',{name:label,exact:true}).click();assert.equal(await page.locator('#decision-reason').inputValue(),reasonCode);await page.getByRole('button',{name:'판단 저장',exact:true}).click();await page.locator('.decision-dialog').waitFor({state:'detached'});for(const [key,value]of Object.entries(expected))assert.equal(writes.at(-1)[key],value);}
+  // The 직찍/기타 label saves with one tap and never opens the reason dialog.
+  const kindBox=page.locator('.review-kind');x.contentKind='other';await page.getByRole('button',{name:'새로고침',exact:true}).click();await kindBox.getByText('분류: 기타 (자동)').waitFor();
+  assert.equal(await page.getByRole('button',{name:'자동 분류로',exact:true}).count(),0);x.contentKind=x.kindOverride='fansite';
+  await page.getByRole('button',{name:'직찍으로 바꾸기',exact:true}).click();await kindBox.getByText('분류: 직찍 (직접 지정)').waitFor();
+  assert.deepEqual(writes.at(-1),{action:'kind',id:'x:1',kind:'fansite'});assert.equal(await page.locator('.decision-dialog').count(),0);
+  mode='503';await page.getByRole('button',{name:'기타로 바꾸기',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('저장하지 못했어요'));assert.equal(await page.getByRole('button',{name:'기타로 바꾸기',exact:true}).isEnabled(),true);mode='ok';
+  mkdirSync('.local/review-audit',{recursive:true});for(const width of [320,1280]){await page.setViewportSize({width,height:950});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await kindBox.scrollIntoViewIfNeeded();await page.screenshot({path:'.local/review-audit/kind-'+width+'.png'});}
+  x.contentKind='other';delete x.kindOverride;await page.getByRole('button',{name:'자동 분류로',exact:true}).click();await kindBox.getByText('분류: 기타 (자동)').waitFor();assert.equal(writes.at(-1).kind,'auto');
   await decide('피드 표시 허용','SEOYEON_CONFIRMED',{id:'x:1',decision:'visible'});
   await decide('이 글 숨기기','OTHER',{id:'x:2',revision:7,decision:'hidden'});
   await decide('같은 사진으로 묶기','DUPLICATE_IMAGE',{action:'merge',groupRevision:4,left:image,right:other});

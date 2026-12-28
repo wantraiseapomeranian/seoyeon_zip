@@ -9,7 +9,7 @@ try{
  // Minimal SQL fixture schema. Full production views and visibility rules are covered by feed.test.mjs.
  await DB.batch([
   DB.prepare('CREATE TABLE managed_feed_posts(id TEXT PRIMARY KEY,data TEXT)'),DB.prepare('CREATE TABLE posts(id TEXT PRIMARY KEY,data TEXT)'),
-  DB.prepare('CREATE TABLE collection_state(last_success_at INTEGER)'),DB.prepare('CREATE TABLE x_photo_rows(id TEXT,hash TEXT,rank INTEGER)'),DB.prepare('CREATE TABLE instagram_photo_rows(hash TEXT,data TEXT)')
+  DB.prepare('CREATE TABLE collection_state(last_success_at INTEGER)'),DB.prepare('CREATE TABLE x_photo_rows(id TEXT,hash TEXT,rank INTEGER)'),DB.prepare('CREATE TABLE instagram_photo_rows(hash TEXT,data TEXT)'),DB.prepare('CREATE TABLE x_kind_overrides(post_id TEXT PRIMARY KEY,kind TEXT)')
  ]);
  await DB.batch(Array.from({length:51},(_,i)=>DB.prepare('INSERT INTO managed_feed_posts VALUES(?,?)').bind('x:'+(100+i),JSON.stringify({id:'x:'+(100+i),publishedAt:'2026-09-22T00:00:00Z',media:[{kind:'image'}]}))));
  await DB.prepare('INSERT INTO collection_state VALUES(1000)').run();

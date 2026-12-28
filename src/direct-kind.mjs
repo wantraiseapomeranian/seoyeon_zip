@@ -1,5 +1,6 @@
 // Public label for X posts by accounts that shoot their own photos. Applied when the feed is read,
-// so stored data, collection eligibility (verifiedDirect) and the admin review label stay unchanged.
+// so stored data and collection eligibility (verifiedDirect) stay unchanged.
+// The owner's own choice (x_kind_overrides, set on the review page) wins over these rules.
 // Accounts were confirmed by the user, words against captions and images, on 2026-12-28 (docs/SPEC.md).
 const directAccounts=['pumpkin030806','seowoo_0501','first0806_','merongseo806','myeongsim_','or1gin030806','hamhamm806','wev86_','yeoniverse_bb','gorgeouseoyeon'];
 const never=['fromm','behind','비하인드','objekt','오브젝트','teaser','티저','cheering kit','슬로건','전광판','birthday cafe','생일 카페','생일카페'];
@@ -17,6 +18,7 @@ const label=`CASE WHEN ${has(never)}
  OR ${author}='yeoniverse_bb' AND (${has(yeoniverse)} OR ${glob(['[0-9][0-9][0-9][AZ]'])})
  OR ${author}='gorgeouseoyeon' AND (${has(gorgeous)} OR NOT (${has(events)} OR ${glob(['2[0-9][01][0-9][0-3][0-9]','AAA','KGMA'])}))
  THEN 'other' ELSE 'fansite' END`;
-// Both expressions expect the post row to be aliased as p.
-export const kindSql=`CASE WHEN ${applies} THEN ${label} ELSE ${kind} END`;
-export const labelledDataSql=`CASE WHEN ${applies} THEN json_set(p.data,'$.contentKind',${label}) ELSE p.data END`;
+// These expressions expect the post row to be aliased as p.
+export const kindOverrideSql='(SELECT o.kind FROM x_kind_overrides o WHERE o.post_id=p.id)';
+export const kindSql=`COALESCE(${kindOverrideSql},CASE WHEN ${applies} THEN ${label} ELSE ${kind} END)`;
+export const labelledDataSql=`CASE WHEN ${kindSql} IS NOT ${kind} THEN json_set(p.data,'$.contentKind',${kindSql}) ELSE p.data END`;
