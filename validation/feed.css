@@ -222,3 +222,8 @@ body:has(dialog[open]) .theme-launch{visibility:hidden}
 @media(min-height:30em) and (max-width:600px){html:has(.filters){scroll-padding-top:120px}}
 /* With a mouse the arrows sit together under the photo; on phones they stay at the thumb edges. */
 @media(min-width:601px) and (pointer:fine){.photo-viewer-footer{grid-template-columns:44px auto 44px;justify-content:center}}
+/* With a mouse the list stays visible, dimmed, behind the photo so clicking outside reads as closing. Same colors in both themes. */
+@media(pointer:fine){
+ .photo-dialog.photo-viewer{--text:#e6edf2;--muted:#c3ced6;--surface:#242e36;--border:#506370;--soft:#233e50;--ink:#7bcaff;background:rgb(0 0 0 / .8)}
+ .photo-dialog.photo-viewer::backdrop{background:transparent}
+}
