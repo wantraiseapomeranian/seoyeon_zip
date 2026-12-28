@@ -1,7 +1,11 @@
 import {publishedDayRange} from './published-day.mjs';
+import {directAccounts} from './sources.mjs';
 import {instagramPreviewUrls} from './instagram-preview-urls.mjs';
 const dateSql="json_extract(p.data,'$.publishedAt')";
 const platformSql="COALESCE(json_extract(p.data,'$.platform'),'x')";
+// Unlabelled X posts by direct accounts read as fansite; stored data is unchanged.
+const kindSql=`CASE WHEN json_extract(p.data,'$.contentKind')='other' AND ${platformSql}='x' AND lower(json_extract(p.data,'$.authorHandle')) IN (${directAccounts.map(a=>`'${a}'`).join(',')}) THEN 'fansite' ELSE json_extract(p.data,'$.contentKind') END`;
+const withKind=p=>p.contentKind==='other'&&(p.platform||'x')==='x'&&directAccounts.includes(p.authorHandle?.toLowerCase())?{...p,contentKind:'fansite'}:p;
 export async function readFeed(db, params) {
   const sort=params.get('sort')||'newest', media=params.get('media')||'all';
   const youtubeFormat=params.get('youtubeFormat')||'all',youtubeCategory=params.get('youtubeCategory')||'all';
@@ -21,7 +25,7 @@ export async function readFeed(db, params) {
   if(month&&!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))invalid();
   const where=[],args=[];
   if(authorParts){where.push(`${platformSql}=? AND lower(json_extract(p.data,'$.authorHandle'))=?`);args.push(...authorParts);}
-  if(kind!=='all'){where.push("json_extract(p.data,'$.contentKind')=?");args.push(kind);}
+  if(kind!=='all'){where.push(`${kindSql}=?`);args.push(kind);}
   if(source==='youtube'){where.push("json_extract(p.data,'$.platform')='youtube'");}else if(source==='manual'){where.push("json_extract(p.data,'$.manual')=1");}else if(source==='instagram'){where.push("json_extract(p.data,'$.platform')='instagram'");}else if(source!=='all'){where.push('EXISTS (SELECT 1 FROM discoveries d WHERE d.post_id=p.id AND d.source=?)');args.push(source);}
   if(media==='youtube')where.push("json_extract(p.data,'$.platform')='youtube'");
   if(youtubeFormat!=='all'){where.push("EXISTS (SELECT 1 FROM youtube_videos y WHERE y.video_id=substr(p.id,4) AND y.format=?)");args.push(youtubeFormat);}
@@ -67,7 +71,7 @@ export async function readFeed(db, params) {
   const authors=rows.filter(r=>r.section===2).map(r=>({...JSON.parse(r.data),count:r.count}))
     .filter(a=>(a.platform==='x'?/^[A-Za-z0-9_]{1,15}$/:/^[A-Za-z0-9_.]{1,30}$/).test(a.handle))
     .map(a=>({...a,value:a.platform+':'+a.handle.toLowerCase()})).sort((a,b)=>b.count-a.count||a.value.localeCompare(b.value));
-  const page=results.slice(0,48), posts=await instagramPreviewUrls(db,page.map(r=>JSON.parse(r.data)));
+  const page=results.slice(0,48), posts=await instagramPreviewUrls(db,page.map(r=>withKind(JSON.parse(r.data))));
   // Only IDs from posts can match x_photo_rows; automatic Instagram, YouTube
   // and manual-only rows cannot receive this query's duplicate source links.
   const duplicateIds=page.filter(r=>!r.id.startsWith('ig:')&&!r.id.startsWith('yt:')&&!r.id.startsWith('manual:')).map(r=>r.id);

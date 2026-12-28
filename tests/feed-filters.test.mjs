@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {testDatabase} from './helpers/d1.mjs';
 import {readFeed} from '../src/feed.mjs';
+import {sources} from '../src/sources.mjs';
 import {normalize,importInstagram} from '../src/instagram-import.mjs';
 
 const query=(DB,p={})=>readFeed(DB,new URLSearchParams({media:'image',...p}));
@@ -58,4 +59,17 @@ test('Instagram kinds use explicit content evidence and do not infer official st
  await importInstagram(DB,[{shortCode:'valid1',displayUrl:'https://s.cdninstagram.com/a.jpg'}]);
  const row=JSON.parse(sqlite.prepare("SELECT data FROM instagram_review WHERE code='valid1'").get().data);
  assert.equal(row.contentKind,'cosmo','partial refresh retains the final merged caption classification');
+});
+
+test('unlabelled X posts by direct accounts read as fansite without changing stored data or collection rules',async t=>{
+ const {DB,sqlite}=testDatabase();t.after(()=>sqlite.close());
+ x(sqlite,1,'gorgeouseoyeon',{contentKind:'other'});x(sqlite,2,'WEV86_',{contentKind:'cosmo'});x(sqlite,3,'someone',{contentKind:'other'});
+ ig(sqlite,'insta1','wev86_',{contentKind:'other'});
+ const kinds=async q=>Object.fromEntries((await query(DB,q)).posts.map(p=>[p.authorHandle+':'+(p.platform||'x'),p.contentKind]));
+ assert.deepEqual(await kinds({}),{'gorgeouseoyeon:x':'fansite','WEV86_:x':'cosmo','someone:x':'other','wev86_:instagram':'other'});
+ assert.deepEqual(await kinds({kind:'fansite'}),{'gorgeouseoyeon:x':'fansite'});
+ assert.deepEqual(await kinds({kind:'cosmo'}),{'WEV86_:x':'cosmo'});
+ assert.deepEqual(await kinds({kind:'other'}),{'someone:x':'other','wev86_:instagram':'other'});
+ assert.equal(JSON.parse(sqlite.prepare("SELECT data FROM posts WHERE id='x:1'").get().data).contentKind,'other');
+ assert.deepEqual(sources.filter(s=>s.verifiedDirect).map(s=>s.handle),['Seowoo_0501','Or1gin030806','First0806_'],'labels do not widen the nameless-media exception');
 });
