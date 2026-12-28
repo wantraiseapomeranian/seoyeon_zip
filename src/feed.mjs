@@ -1,11 +1,8 @@
 import {publishedDayRange} from './published-day.mjs';
-import {directAccounts} from './sources.mjs';
+import {kindSql,labelledDataSql} from './direct-kind.mjs';
 import {instagramPreviewUrls} from './instagram-preview-urls.mjs';
 const dateSql="json_extract(p.data,'$.publishedAt')";
 const platformSql="COALESCE(json_extract(p.data,'$.platform'),'x')";
-// Unlabelled X posts by direct accounts read as fansite; stored data is unchanged.
-const kindSql=`CASE WHEN json_extract(p.data,'$.contentKind')='other' AND ${platformSql}='x' AND lower(json_extract(p.data,'$.authorHandle')) IN (${directAccounts.map(a=>`'${a}'`).join(',')}) THEN 'fansite' ELSE json_extract(p.data,'$.contentKind') END`;
-const withKind=p=>p.contentKind==='other'&&(p.platform||'x')==='x'&&directAccounts.includes(p.authorHandle?.toLowerCase())?{...p,contentKind:'fansite'}:p;
 export async function readFeed(db, params) {
   const sort=params.get('sort')||'newest', media=params.get('media')||'all';
   const youtubeFormat=params.get('youtubeFormat')||'all',youtubeCategory=params.get('youtubeCategory')||'all';
@@ -59,7 +56,7 @@ export async function readFeed(db, params) {
       page AS (SELECT p.id,p.data FROM feed p${pageCondition} ORDER BY ${dateSql} ${direction},p.id ASC LIMIT 49)
       SELECT * FROM (
        SELECT 0 AS section,NULL AS id,NULL AS data,COUNT(*) AS count FROM feed
-       UNION ALL SELECT 1,id,data,NULL FROM page
+       UNION ALL SELECT 1,p.id,${labelledDataSql},NULL FROM page p
        UNION ALL SELECT 2,NULL,json_object('platform',${platformSql},'handle',MIN(json_extract(p.data,'$.authorHandle'))),COUNT(*)
         FROM matched p WHERE ${platformSql} IN ('x','instagram') AND COALESCE(json_extract(p.data,'$.authorHandle'),'')!=''
         GROUP BY ${platformSql},lower(json_extract(p.data,'$.authorHandle'))
@@ -71,7 +68,7 @@ export async function readFeed(db, params) {
   const authors=rows.filter(r=>r.section===2).map(r=>({...JSON.parse(r.data),count:r.count}))
     .filter(a=>(a.platform==='x'?/^[A-Za-z0-9_]{1,15}$/:/^[A-Za-z0-9_.]{1,30}$/).test(a.handle))
     .map(a=>({...a,value:a.platform+':'+a.handle.toLowerCase()})).sort((a,b)=>b.count-a.count||a.value.localeCompare(b.value));
-  const page=results.slice(0,48), posts=await instagramPreviewUrls(db,page.map(r=>withKind(JSON.parse(r.data))));
+  const page=results.slice(0,48), posts=await instagramPreviewUrls(db,page.map(r=>JSON.parse(r.data)));
   // Only IDs from posts can match x_photo_rows; automatic Instagram, YouTube
   // and manual-only rows cannot receive this query's duplicate source links.
   const duplicateIds=page.filter(r=>!r.id.startsWith('ig:')&&!r.id.startsWith('yt:')&&!r.id.startsWith('manual:')).map(r=>r.id);

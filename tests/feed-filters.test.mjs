@@ -61,15 +61,29 @@ test('Instagram kinds use explicit content evidence and do not infer official st
  assert.equal(row.contentKind,'cosmo','partial refresh retains the final merged caption classification');
 });
 
-test('unlabelled X posts by direct accounts read as fansite without changing stored data or collection rules',async t=>{
+test('X posts by direct accounts are labelled from the caption without changing stored data or collection rules',async t=>{
  const {DB,sqlite}=testDatabase();t.after(()=>sqlite.close());
- x(sqlite,1,'gorgeouseoyeon',{contentKind:'other'});x(sqlite,2,'WEV86_',{contentKind:'cosmo'});x(sqlite,3,'someone',{contentKind:'other'});
- ig(sqlite,'insta1','wev86_',{contentKind:'other'});
- const kinds=async q=>Object.fromEntries((await query(DB,q)).posts.map(p=>[p.authorHandle+':'+(p.platform||'x'),p.contentKind]));
- assert.deepEqual(await kinds({}),{'gorgeouseoyeon:x':'fansite','WEV86_:x':'cosmo','someone:x':'other','wev86_:instagram':'other'});
- assert.deepEqual(await kinds({kind:'fansite'}),{'gorgeouseoyeon:x':'fansite'});
- assert.deepEqual(await kinds({kind:'cosmo'}),{'WEV86_:x':'cosmo'});
- assert.deepEqual(await kinds({kind:'other'}),{'someone:x':'other','wev86_:instagram':'other'});
+ const cases=[
+  // [author, caption, stored kind, expected kind]
+  ['WEV86_','순둥순둥','other','fansite'],['hamhamm806','사과머리졸귀;;','other','fansite'],
+  ['Pumpkin030806','260320 Fromm update','other','other'],['merongseo806','윤서연의 종이 슬로건 나눔','other','other'],
+  ['Seowoo_0501','20260904 hellolive','fansite','fansite'],['Seowoo_0501','강남 BMW 전광판 응원 프로젝트','fansite','other'],
+  ['myeongsim_','2026 Cheering Kit for SEOYEON','other','other'],['WEV86_','260101 코스모','cosmo','cosmo'],
+  ['GorgeouSeoyeon','261226 JUMP UP Fansign','other','fansite'],['gorgeouseoyeon','2026 AAA tripleS SeoYeon','other','fansite'],
+  ['GorgeouSeoyeon','New UCO look','other','other'],['GorgeouSeoyeon','261120 tripleS OFF STAGE in Dallas','other','other'],
+  ['GorgeouSeoyeon','260815 hellolive Fansign','other','other'],['GorgeouSeoyeon','2026 KGMA PHOTO BEHIND','other','other'],
+  ['yeoniverse_bb','260117','other','fansite'],['yeoniverse_bb','240722 deling 매거진','other','other'],['yeoniverse_bb','바보','other','fansite'],['yeoniverse_bb','POWERCIRCLES (4/9)','other','other'],['yeoniverse_bb','Divine01 Special 208Z 209Z','other','other'],
+  ['someone','261226 Fansign','other','other'],['someone','직찍','fansite','fansite'],
+ ];
+ cases.forEach(([author,caption,contentKind],i)=>x(sqlite,i+1,author,{caption,contentKind}));
+ ig(sqlite,'insta1','wev86_',{caption:'260320',contentKind:'other'});
+ const all=(await query(DB)).posts,kindOf=id=>all.find(p=>p.id===id).contentKind;
+ for(const [i,[author,caption,,expected]] of cases.entries())assert.equal(kindOf('x:'+(i+1)),expected,author+' '+caption);
+ assert.equal(kindOf('ig:insta1'),'other');
+ for(const kind of ['fansite','other','cosmo']){
+  const result=await query(DB,{kind});
+  assert.equal(result.total,all.filter(p=>p.contentKind===kind).length);assert.ok(result.posts.every(p=>p.contentKind===kind),kind+' filter matches the shown label');
+ }
  assert.equal(JSON.parse(sqlite.prepare("SELECT data FROM posts WHERE id='x:1'").get().data).contentKind,'other');
  assert.deepEqual(sources.filter(s=>s.verifiedDirect).map(s=>s.handle),['Seowoo_0501','Or1gin030806','First0806_'],'labels do not widen the nameless-media exception');
 });

@@ -409,4 +409,7 @@ media=youtube에서 youtubeCategory=all|fancam|appearance|cosmo_live|official|ot
 - 탭·필터 줄은 601px 이상에서 한 줄을 유지한다. 720px 미만은 선택 상자를 `필터` 버튼으로 접고, 그 이상은 계정 선택 상자가 먼저 줄어든다. 글자를 크게 키우면 줄바꿈을 허용한다.
 - 종류 필터는 전체·X 탭에만 두고 COSMO/직찍/공식만 제공한다(기타 제외). 인스타는 글 대부분이 미분류라 숨긴다. API의 `kind=other`는 유지한다.
 - 계정 필터는 현재 플랫폼과 사진/영상 기준의 글 수를 함께 표시하고 많은 순으로 정렬한다. 10개 이상은 주요 계정, 나머지는 그 외 계정으로 묶는다. 종류·날짜 필터는 글 수에 반영하지 않는다.
-- 직찍 계정(`src/sources.mjs`의 `directAccounts`)이 X에 올린 글 중 `기타`는 공개 목록에서 직찍으로 표시·필터링한다. COSMO·공식 분류가 우선한다. 저장 데이터와 수집 조건(verifiedDirect), 관리자 검토 화면의 분류는 바꾸지 않는다.
+- 직찍 분류(`src/direct-kind.mjs`): 사용자가 확인한 10개 계정의 X 글은 공개 목록에서 직찍으로 표시·필터링한다. 저장 데이터, 수집 조건(verifiedDirect), 관리자 검토 화면의 분류는 바꾸지 않는다. COSMO·공식 분류가 우선한다.
+  - 공통 제외: fromm, 비하인드, objekt, teaser, 응원 키트·슬로건·전광판·생일 카페 안내는 기타로 둔다.
+  - GorgeouSeoyeon: 날짜나 행사 이름이 있어야 직찍이다. OFF STAGE, hellolive는 기타로 둔다.
+  - yeoniverse_bb: POWERCIRCLES, objekt 번호, 매거진, 인스타그램, 기사사진 등은 기타로 둔다. 본문에 단서가 없는 영상통화 화면은 직찍으로 남을 수 있다.
