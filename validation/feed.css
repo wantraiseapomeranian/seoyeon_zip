@@ -227,3 +227,12 @@ body:has(dialog[open]) .theme-launch{visibility:hidden}
  .photo-dialog.photo-viewer{--text:#e6edf2;--muted:#c3ced6;--surface:#242e36;--border:#506370;--soft:#233e50;--ink:#7bcaff;background:rgb(0 0 0 / .8)}
  .photo-dialog.photo-viewer::backdrop{background:transparent}
 }
+/* YouTube sends 4:3 files with bars above and below a 16:9 picture; fill the frame and trim the last bar edge. */
+.youtube-thumbnail .photo-frame img{object-fit:cover;scale:1.04}
+/* Full touch targets for the card actions; the taller row replaces the margins around it. */
+@media(max-width:600px),(pointer:coarse){
+ .feed-actions{margin-top:0;min-height:44px}
+ .feed-actions .icon-button{width:44px;height:44px;min-width:44px;min-height:44px}
+ .feed-action-controls{gap:0;margin-right:-10px}
+ .feed-actions + .card-meta{margin-top:0}
+}
