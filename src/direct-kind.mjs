@@ -1,3 +1,4 @@
+import {youtubeKindSql} from './youtube-kind.mjs';
 // Public label for X posts by accounts that shoot their own photos. Applied when the feed is read,
 // so stored data and collection eligibility (verifiedDirect) stay unchanged.
 // The owner's own choice (x_kind_overrides, set on the review page) wins over these rules.
@@ -22,5 +23,5 @@ const label=`CASE WHEN ${has(never)}
 const official=`${kind}='other' AND ${author}='triplescosmos'`;
 // These expressions expect the post row to be aliased as p.
 export const kindOverrideSql='(SELECT o.kind FROM x_kind_overrides o WHERE o.post_id=p.id)';
-export const kindSql=`COALESCE(${kindOverrideSql},CASE WHEN ${applies} THEN ${label} WHEN ${official} THEN 'official' ELSE ${kind} END)`;
+export const kindSql=`COALESCE(${kindOverrideSql},CASE WHEN ${applies} THEN ${label} WHEN ${official} THEN 'official' WHEN p.id GLOB 'yt:*' THEN ${youtubeKindSql} ELSE ${kind} END)`;
 export const labelledDataSql=`CASE WHEN ${kindSql} IS NOT ${kind} THEN json_set(p.data,'$.contentKind',${kindSql}) ELSE p.data END`;

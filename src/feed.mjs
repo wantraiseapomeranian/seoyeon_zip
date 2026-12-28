@@ -1,5 +1,6 @@
 import {publishedDayRange} from './published-day.mjs';
 import {kindSql,labelledDataSql} from './direct-kind.mjs';
+import {youtubeCategories,youtubeCategorySql} from './youtube-kind.mjs';
 import {instagramPreviewUrls} from './instagram-preview-urls.mjs';
 const dateSql="json_extract(p.data,'$.publishedAt')";
 const platformSql="COALESCE(json_extract(p.data,'$.platform'),'x')";
@@ -13,7 +14,7 @@ export async function readFeed(db, params) {
   if(day){try{dayRange=publishedDayRange(day);}catch{invalid();}}
   if(!['newest','oldest'].includes(sort)||!['all','image','video','youtube'].includes(media)||!['all','cosmo','fansite','official','other'].includes(kind))invalid();
   if(!['all','shorts','regular'].includes(youtubeFormat)||(youtubeFormat!=='all'&&media!=='youtube'))invalid();
-  if(!['all','fancam','appearance','cosmo_live','official','other'].includes(youtubeCategory)||(youtubeCategory!=='all'&&media!=='youtube'))invalid();
+  if(!['all',...youtubeCategories].includes(youtubeCategory)||(youtubeCategory!=='all'&&media!=='youtube'))invalid();
   if(source!=='all'&&!/^[A-Za-z0-9_]{1,15}$/.test(source))invalid();
   if(!['all','x','instagram'].includes(platform))invalid();
   const authorParts=author==='all'?null:/^(x:[a-z0-9_]{1,15}|instagram:[a-z0-9_.]{1,30})$/.test(author)?author.split(':'):invalid();
@@ -26,7 +27,7 @@ export async function readFeed(db, params) {
   if(source==='youtube'){where.push("json_extract(p.data,'$.platform')='youtube'");}else if(source==='manual'){where.push("json_extract(p.data,'$.manual')=1");}else if(source==='instagram'){where.push("json_extract(p.data,'$.platform')='instagram'");}else if(source!=='all'){where.push('EXISTS (SELECT 1 FROM discoveries d WHERE d.post_id=p.id AND d.source=?)');args.push(source);}
   if(media==='youtube')where.push("json_extract(p.data,'$.platform')='youtube'");
   if(youtubeFormat!=='all'){where.push("EXISTS (SELECT 1 FROM youtube_videos y WHERE y.video_id=substr(p.id,4) AND y.format=?)");args.push(youtubeFormat);}
-  if(youtubeCategory!=='all'){where.push("EXISTS (SELECT 1 FROM youtube_videos y WHERE y.video_id=substr(p.id,4) AND y.category=?)");args.push(youtubeCategory);}
+  if(youtubeCategory!=='all'){where.push(`(SELECT ${youtubeCategorySql} FROM youtube_videos y WHERE y.video_id=substr(p.id,4))=?`);args.push(youtubeCategory);}
   // Applied once per visible post, then shared by the feed and the author counts.
   const mediaWhere=['image','video'].includes(media)?` WHERE EXISTS (SELECT 1 FROM json_each(p.data,'$.media') m WHERE json_extract(m.value,'$.kind') ${media==='image'?"= 'image'":"IN ('video','gif')"})`:'';
   if(dayRange){where.push(`${dateSql}>=? AND ${dateSql}<?`);args.push(...dayRange);}
