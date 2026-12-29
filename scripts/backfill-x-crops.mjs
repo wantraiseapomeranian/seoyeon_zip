@@ -21,14 +21,15 @@ async function compute(){
   writeFileSync(partial,text);renameSync(partial,batchFile);return {batch,digest:digestOf(text)};
  };
  await Promise.all(Array.from({length:8},async()=>{while(next<todo.length&&Date.now()-start<limitMs){const row=todo[next++];try{
-   // The function that made the stored fingerprint: the original must have the same SHA-256 and the small size the same dHash.
+   // The original must have the stored SHA-256. The small size may differ: X re-renders it, on 2026-12-29 one pixel larger for 101
+   // photos whose originals were unchanged, which moves the whole-image dHash a little. Those are counted as rerendered.
    const {hash,dhash,crop_3_4,crop_4_5}=await fingerprint(row.url);
-   if(hash!==row.hash||dhash!==row.dhash)mismatched.push(row.url);else kept.push({...row,crop_3_4,crop_4_5});
+   if(hash!==row.hash)mismatched.push(row.url);else kept.push({...row,crop_3_4,crop_4_5,...(dhash===row.dhash?{}:{rerendered:true})});
   }catch(error){failed.push(row.url+' '+error.message);}
   if(++processed%500===0)save();}}));
  return save();
 }
-const summary=b=>({createdAt:b.createdAt,total:b.total,ready:b.rows.length,unfinished:b.unfinished,failed:b.failed.length,mismatched:b.mismatched.length});
+const summary=b=>({createdAt:b.createdAt,total:b.total,ready:b.rows.length,rerendered:b.rows.filter(r=>r.rerendered).length,unfinished:b.unfinished,failed:b.failed.length,mismatched:b.mismatched.length});
 function apply(digest){
  // Read once: the bytes that are checked are the bytes that are applied, whatever happens to the file afterwards.
  const text=read();if(!text)throw Error('먼저 계산을 실행하세요.');
