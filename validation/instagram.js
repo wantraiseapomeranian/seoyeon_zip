@@ -13,7 +13,7 @@ function link(url,text,className){const n=el('a',text,className);n.href=url;n.ta
 // Maintenance compares photos with X before review; videos are not compared.
 function xSummary(x){
   if(!x?.photos)return null;
-  return [x.matches.length?`X 같은 사진 ${x.matches.length}장`:null,x.candidates?.length?`X 같은 사진 후보 ${x.candidates.length}장`:null,x.candidatesFailed?'X 후보 확인 실패':null,x.matches.length||x.candidates?.length||x.candidatesFailed||x.waiting||x.failed?null:'X 같은 사진 없음',x.waiting?`X 비교 대기 ${x.waiting}/${x.photos}장`:null,x.failed?`X 비교 실패 ${x.failed}장`:null].filter(Boolean).join(' · ');
+  return [x.matches.length?`X 같은 사진 ${x.matches.length}장`:null,x.candidates?.length?`X 같은 사진 후보 ${x.candidates.length}장`:null,x.candidatesFailed?'X 후보 확인 실패':null,x.matches.length||x.candidates?.length||x.candidatesFailed||x.xWaiting||x.waiting||x.failed?null:'X 같은 사진 없음',x.xWaiting?`X 사진 ${x.xWaiting}장 아직 비교 전`:null,x.waiting?`X 비교 대기 ${x.waiting}/${x.photos}장`:null,x.failed?`X 비교 실패 ${x.failed}장`:null].filter(Boolean).join(' · ');
 }
 function card(p){
   const article=el('article',null,'review-card');article.dataset.reviewId=p.code;

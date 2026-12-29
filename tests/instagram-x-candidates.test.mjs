@@ -68,6 +68,17 @@ test('an automatic match suppresses candidates, and a candidate never changes th
   assert.deepEqual(after.posts.map(p=>p.id).sort(),['ig:Post_1','x:1']);assert.equal(after.posts.find(p=>p.id==='ig:Post_1').media.length,2);
  }finally{e.sqlite.close();}
 });
+test('X photos in the window that cannot be compared yet are counted, until their crops are filled in',async()=>{
+ const d=setup();try{
+  const url=addX(d,1);addX(d,2,{crop34:bits(20)});addX(d,3,{offset:4*86400_000});
+  assert.equal((await comparison(d)).xWaiting,1);assert.deepEqual((await comparison(d)).candidates,[]);
+  const collected=addX(d,4);d.sqlite.prepare('DELETE FROM x_fingerprints WHERE url=?').run(collected);assert.equal((await comparison(d)).xWaiting,2);
+  addX(d,5,{crop34:bits(9)});assert.equal((await comparison(d)).candidates.length,1);assert.equal((await comparison(d)).xWaiting,2);
+  d.sqlite.prepare("DELETE FROM posts WHERE id IN ('x:4','x:5')").run();
+  d.sqlite.prepare('UPDATE x_fingerprints SET crop_3_4=?,crop_4_5=? WHERE url=?').run(zero,bits(40),url);
+  const filled=await comparison(d);assert.equal('xWaiting' in filled,false);assert.deepEqual(filled.candidates.map(c=>c.author),['a1']);
+ }finally{d.sqlite.close();}
+});
 test('media of an unknown kind gets no candidate, because it may be a video cover',async()=>{
  const d=setup();try{
   addX(d,1,{crop34:zero});assert.equal((await comparison(d)).candidates.length,1);

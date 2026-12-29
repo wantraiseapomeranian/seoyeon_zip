@@ -159,7 +159,7 @@ git commit -m "feat: hash the Instagram-shaped crops of X photos"
 
 **Interfaces:**
 - Consumes: Task 1의 `cropRatios`, `ratioTolerance`.
-- Produces: `xCandidates(DB, photos)`; `photos`는 `{code,position,publishedMs,dhash,ratio}[]`, 결과는 `Map<"code:position", {image,url,author,publishedAt,distance,shown}>`. 검토 API의 `xComparison.candidates`는 여기에 `position`을 더한 배열이다.
+- Produces: `xCandidates(DB, photos)`; `photos`는 `{code,position,publishedMs,dhash,ratio}[]`, 결과는 `{found:Map<"code:position", {image,url,author,publishedAt,distance,shown}>, waiting:Map<code, 구간 안에서 아직 비교할 수 없는 X 사진 수>}`. `waiting`은 `xComparison.xWaiting`으로 나가고, 화면은 "X 같은 사진 없음" 대신 "X 사진 N장 아직 비교 전"을 보여 준다. 검토 API의 `xComparison.candidates`는 여기에 `position`을 더한 배열이다.
 
 - [ ] **Step 1: 실패하는 테스트 작성** — `tests/instagram-x-candidates.test.mjs`
 
@@ -273,20 +273,23 @@ const bitCount=n=>{n-=(n>>>1)&0x55555555;n=(n&0x33333333)+((n>>>2)&0x33333333);r
 export async function xCandidates(DB,photos){
  const wanted=photos.map(p=>({...p,column:Object.keys(cropRatios).find(name=>Math.abs(p.ratio-cropRatios[name])<ratioTolerance)}))
   .filter(p=>p.column&&p.dhash&&Number.isFinite(p.publishedMs));
- const posts=[...Map.groupBy(wanted,p=>p.code).values()],found=new Map();if(!posts.length)return found;
- const windows=await DB.batch(posts.map(([{publishedMs}])=>DB.prepare(`SELECT p.author,p.published_at,p.canonical_url,f.url,COALESCE(f.confirmed_hash,f.hash) AS photo_group,f.crop_3_4,f.crop_4_5
-  FROM x_review_posts p CROSS JOIN x_review_media m ON m.post_id=p.id AND m.kind='image' CROSS JOIN x_fingerprints f ON f.url=m.url
-  WHERE p.published_ms BETWEEN ? AND ? AND f.crop_3_4 IS NOT NULL ORDER BY p.published_ms,p.id,m.position`).bind(publishedMs-windowMs,publishedMs+windowMs)));
+ const posts=[...Map.groupBy(wanted,p=>p.code).values()],found=new Map(),waiting=new Map();if(!posts.length)return {found,waiting};
+ const windows=await DB.batch(posts.map(([{publishedMs}])=>DB.prepare(`SELECT p.author,p.published_at,p.canonical_url,m.url,COALESCE(f.confirmed_hash,f.hash) AS photo_group,f.crop_3_4,f.crop_4_5
+  FROM x_review_posts p CROSS JOIN x_review_media m ON m.post_id=p.id AND m.kind='image' LEFT JOIN x_fingerprints f ON f.url=m.url
+  WHERE p.published_ms BETWEEN ? AND ? ORDER BY p.published_ms,p.id,m.position`).bind(publishedMs-windowMs,publishedMs+windowMs)));
  // The closest X photos of each Instagram photo; more than one only when they tie.
  const nearest=posts.flatMap((group,i)=>{
-  const rows=windows[i].results,hashes=Object.fromEntries(Object.keys(cropRatios).map(name=>[name,rows.map(x=>halves(x[name]))]));
+  const rows=windows[i].results.filter(x=>x.crop_3_4&&x.crop_4_5),left=new Set(windows[i].results.map(x=>x.url)).size-new Set(rows.map(x=>x.url)).size;
+  // Not collected or not hashed yet: the reviewer must not read "no candidate" as "compared with everything".
+  if(left)waiting.set(group[0].code,left);
+  const hashes=Object.fromEntries(Object.keys(cropRatios).map(name=>[name,rows.map(x=>halves(x[name]))]));
   return group.flatMap(photo=>{
    const [high,low]=halves(photo.dhash),crops=hashes[photo.column];let distance=nearCrop,ties=[];
    for(let n=0;n<crops.length;n++){const d=bitCount(high^crops[n][0])+bitCount(low^crops[n][1]);if(d<distance){distance=d;ties=[n];}else if(d===distance)ties.push(n);}
    return ties.length?[{key:photo.code+':'+photo.position,distance,rows,ties}]:[];
   });
  });
- if(!nearest.length)return found;
+ if(!nearest.length)return {found,waiting};
  // The feed shows one photo of each group as long as any post holding it is eligible (x_photo_rows), whichever post that is.
  const groups=new Set();for(const {rows,ties} of nearest)for(const n of ties)groups.add(rows[n].photo_group);
  const shown=new Set((await DB.prepare(`SELECT DISTINCT COALESCE(f.confirmed_hash,f.hash) AS photo_group FROM json_each(?) g CROSS JOIN x_fingerprints f INDEXED BY x_review_effective_hash ON COALESCE(f.confirmed_hash,f.hash)=g.value
@@ -295,7 +298,7 @@ export async function xCandidates(DB,photos){
   const x=rows[ties.find(n=>shown.has(rows[n].photo_group))??ties[0]];
   found.set(key,{image:x.url,url:x.canonical_url,author:x.author,publishedAt:x.published_at,distance,shown:shown.has(x.photo_group)});
  }
- return found;
+ return {found,waiting};
 }
 ```
 

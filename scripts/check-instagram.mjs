@@ -36,7 +36,9 @@ try{
    const image=post.images[0],xImage='https://pbs.twimg.com/media/crop-check.jpg';
    sqlite.prepare("INSERT OR REPLACE INTO x_fingerprints(url,hash,dhash,width,height) VALUES(?,'crop-ig','0000000000000000',510,680)").run(image);
    sqlite.prepare('INSERT INTO posts VALUES(?,?)').run('x:990001',JSON.stringify({id:'x:990001',platformPostId:'990001',authorHandle:'cropcheck',canonicalUrl:'https://x.com/cropcheck/status/990001',publishedAt:post.publishedAt,media:[{kind:'image',previewUrl:xImage}]}));
-   sqlite.prepare("INSERT INTO x_fingerprints(url,hash,dhash,width,height,crop_3_4,crop_4_5) VALUES(?,'crop-x','ffffffffffffffff',400,600,'0000000000000001','ffffffffffffffff')").run(xImage);
+   sqlite.prepare("INSERT INTO x_fingerprints(url,hash,dhash,width,height,crop_3_4,crop_4_5) VALUES(?,'crop-x','ffffffffffffffff',400,600,NULL,NULL)").run(xImage);
+     await page.reload();const waiting=page.locator('[data-review-id="Example_123"]');await waiting.getByText(/X 사진 1장 아직 비교 전/).waitFor();assert.doesNotMatch(await waiting.innerText(),/X 같은 사진 없음/);
+     sqlite.prepare("UPDATE x_fingerprints SET crop_3_4='0000000000000001',crop_4_5='ffffffffffffffff' WHERE url=?").run(xImage);
    await page.reload();const card=page.locator(`[data-review-id="Example_123"]`);
    await card.getByText('X 같은 사진 후보',{exact:true}).waitFor();
    assert.match(await card.innerText(),/X 같은 사진 후보 1장/);assert.match(await card.innerText(),/@cropcheck/);assert.match(await card.innerText(),/직접 비교해 주세요/);assert.doesNotMatch(await card.innerText(),/X 같은 사진 없음/);
