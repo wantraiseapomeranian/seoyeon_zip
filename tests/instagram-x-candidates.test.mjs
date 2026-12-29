@@ -68,6 +68,11 @@ test('an automatic match suppresses candidates, and a candidate never changes th
   assert.deepEqual(after.posts.map(p=>p.id).sort(),['ig:Post_1','x:1']);assert.equal(after.posts.find(p=>p.id==='ig:Post_1').media.length,2);
  }finally{e.sqlite.close();}
 });
+test('a photo left out of the cropped comparison is counted, whatever the reason',async()=>{
+ const skipped=async options=>{const d=setup(options);try{addX(d,1,{crop34:bits(20)});return (await comparison(d)).cropSkipped;}finally{d.sqlite.close();}};
+ assert.equal(await skipped(),undefined);assert.equal(await skipped({match:'https://pbs.twimg.com/media/9.jpg'}),undefined);
+ assert.equal(await skipped({publishedAt:null}),1);assert.equal(await skipped({ratio:[600,600]}),1);assert.equal(await skipped({kind:'unknown'}),1);assert.equal(await skipped({kind:'video'}),undefined);
+});
 test('X photos in the window that cannot be compared yet are counted, until their crops are filled in',async()=>{
  const d=setup();try{
   const url=addX(d,1);addX(d,2,{crop34:bits(20)});addX(d,3,{offset:4*86400_000});

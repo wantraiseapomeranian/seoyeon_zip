@@ -38,6 +38,8 @@ try{
    sqlite.prepare('INSERT INTO posts VALUES(?,?)').run('x:990001',JSON.stringify({id:'x:990001',platformPostId:'990001',authorHandle:'cropcheck',canonicalUrl:'https://x.com/cropcheck/status/990001',publishedAt:post.publishedAt,media:[{kind:'image',previewUrl:xImage}]}));
    sqlite.prepare("INSERT INTO x_fingerprints(url,hash,dhash,width,height,crop_3_4,crop_4_5) VALUES(?,'crop-x','ffffffffffffffff',400,600,NULL,NULL)").run(xImage);
      await page.reload();const waiting=page.locator('[data-review-id="Example_123"]');await waiting.getByText(/X 사진 1장 아직 비교 전/).waitFor();assert.doesNotMatch(await waiting.innerText(),/X 같은 사진 없음/);
+     sqlite.prepare("UPDATE instagram_review SET data=json_remove(data,'$.publishedAt')").run();await page.reload();await waiting.getByText(/잘린 사진 비교 제외 1장/).waitFor();assert.doesNotMatch(await waiting.innerText(),/X 같은 사진 없음/);
+     sqlite.prepare("UPDATE instagram_review SET data=json_set(data,'$.publishedAt',?)").run(post.publishedAt);
      sqlite.prepare("UPDATE x_fingerprints SET crop_3_4='0000000000000001',crop_4_5='ffffffffffffffff' WHERE url=?").run(xImage);
    await page.reload();const card=page.locator(`[data-review-id="Example_123"]`);
    await card.getByText('X 같은 사진 후보',{exact:true}).waitFor();

@@ -125,7 +125,7 @@ test('a photo awaiting review is compared with X first, the review card names th
   await withFetch(files,()=>runs(d,6));
   const x=row(d,xUrl),{matches,...counts}=await review();
   assert.equal(row(d,ig('same')).confirmed_hash,x.hash);assert.equal(row(d,ig('clip')).dhash,null);
-  assert.deepEqual(counts,{photos:2,compared:2,waiting:0,failed:0,candidates:[]});
+  assert.deepEqual(counts,{photos:2,compared:2,waiting:0,failed:0,candidates:[],cropSkipped:1});
   assert.equal(matches.length,1);assert.ok(matches[0].distance<=7);
   assert.deepEqual({...matches[0],distance:0},{position:0,image:xUrl,url:'https://x.com/first/status/1',author:'first',publishedAt:'2026-09-10T00:00:00.000Z',distance:0,shown:true});
   assert.ok(!(await readFeed(d.DB,new URLSearchParams())).posts.some(p=>p.platform==='instagram'));
