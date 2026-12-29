@@ -52,6 +52,19 @@ test('a renamed account is followed only when every stored photo file is still i
  const a=await setup();try{const r={...row(),ownerUsername:'new.name'};for(const c of r.childPosts)c.displayUrl+='&stp=crop';assert.equal((await complete(a,provider([r]))).failed,0);assert.equal(read(a).author,'new.name');assert.deepEqual(read(a).images,[url('one0'),url('two0')]);}finally{a.sqlite.close();}
  const p=await setup();try{const before=read(p);assert.equal((await complete(p,provider([{...row(),ownerUsername:'new.name',childPosts:[row().childPosts[0]]}]))).updated,0);assert.deepEqual(read(p),before);}finally{p.sqlite.close();}
 });
+test('photos under new file names follow their position only when the rest of the post is unchanged',async()=>{
+ const image=name=>({type:'Image',displayUrl:url(name,'new')}),video=name=>({type:'Video',displayUrl:url(name,'new')});
+ const run=async childPosts=>{const s=await setup();try{
+  s.sqlite.prepare('INSERT INTO x_fingerprints(url,hash,confirmed_hash) VALUES(?,?,?)').run(url('one0'),'hash1','confirmed1');
+  const before=s.sqlite.prepare('SELECT data FROM instagram_review').get().data,result=await complete(s,provider([{...row(),childPosts}]));
+  assert.equal(s.sqlite.prepare("SELECT COUNT(*) n FROM x_fingerprints WHERE url LIKE '%fresh%'").get().n,0,'a new file never receives stored duplicate evidence');
+  return {result,kept:s.sqlite.prepare('SELECT data FROM instagram_review').get().data===before,aliases:s.sqlite.prepare('SELECT source_url,preview_url FROM instagram_preview_urls ORDER BY source_url').all().map(r=>[r.source_url,r.preview_url]),error:s.sqlite.prepare('SELECT last_error FROM instagram_media_refresh_posts').get().last_error};
+ }finally{s.sqlite.close();}};
+ const all=await run([image('fresh1'),image('fresh2')]);assert.equal(all.error,null);assert.ok(all.kept);assert.deepEqual(all.aliases,[[url('one0'),url('fresh1','new')],[url('two0'),url('fresh2','new')]]);
+ const one=await run([image('one0'),image('fresh2')]);assert.equal(one.error,null);assert.deepEqual(one.aliases,[[url('two0'),url('fresh2','new')]]);
+ // A different count, a photo that became a video, or a known file in another place leaves the order unproven.
+ for(const children of [[image('fresh1')],[image('fresh1'),image('fresh2'),image('fresh3')],[image('fresh1'),video('fresh2')],[image('two0'),image('fresh2')]]){const r=await run(children);assert.equal(r.error,'incomplete_media');assert.deepEqual(r.aliases,[]);}
+});
 test('partial carousel renews confidently matched URLs and retains missing assets, ambiguous identity fails',async()=>{
  const s=await setup();try{const result=await complete(s,provider([{...row(),childPosts:[row().childPosts[0]]}]));assert.equal(result.updated,1);assert.deepEqual(JSON.parse(s.sqlite.prepare('SELECT data FROM instagram_review').get().data).images,[url('one0'),url('two0','new')]);assert.equal(s.sqlite.prepare('SELECT failures FROM instagram_media_refresh_posts').get().failures,1);}finally{s.sqlite.close();}
  const a=await setup();try{const before=a.sqlite.prepare('SELECT data FROM instagram_review').get().data;const r=row();r.childPosts.push({...r.childPosts[0],displayUrl:url('two0','variant')});await complete(a,provider([r]));assert.equal(a.sqlite.prepare('SELECT data FROM instagram_review').get().data,before);}finally{a.sqlite.close();}

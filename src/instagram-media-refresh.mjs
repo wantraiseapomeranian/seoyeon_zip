@@ -23,11 +23,18 @@ function renew(old,fresh,drop=false){
  const images=old.images??(old.image?[old.image]:[]),incoming=fresh.media;
  const oldKeys=images.map(identity),newKeys=incoming.map(m=>identity(m.previewUrl));
  if(new Set(oldKeys).size!==oldKeys.length||new Set(newKeys).size!==newKeys.length)fail('ambiguous_asset');
+ // Instagram sometimes stores the same photos under new file names. Photos cannot be swapped inside a post, so when the
+ // count and every kind are unchanged and no known file moved, a photo with an unknown name is the one at its position.
+ const samePlaces=incoming.length===images.length&&(old.mediaCount??images.length)===images.length&&incoming.every((m,i)=>m.kind===old.media?.[i]?.kind&&(!oldKeys.includes(newKeys[i])||oldKeys[i]===newKeys[i]));
  const mapping=new Map(),aliases=new Map(),clearAliases=[],gone=[];let missing=false;
  for(let position=0;position<images.length;position++){
   const previous=images[position];if(old.media?.[position]?.kind!=='image')continue;
   const item=incoming.find(m=>identity(m.previewUrl)===oldKeys[position]);
-  if(!item){gone.push(position);continue;}
+  if(!item){
+   // Only the shown address changes; the stored file keeps its own duplicate evidence.
+   if(samePlaces)aliases.set(previous,incoming[position].previewUrl);else gone.push(position);
+   continue;
+  }
   if(item.kind==='video'){missing=true;continue;}
   if(rendition(previous)!==rendition(item.previewUrl)){aliases.set(previous,item.previewUrl);continue;}
   clearAliases.push(previous);
