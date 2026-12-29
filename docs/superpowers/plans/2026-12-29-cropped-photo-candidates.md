@@ -159,7 +159,7 @@ git commit -m "feat: hash the Instagram-shaped crops of X photos"
 
 **Interfaces:**
 - Consumes: Task 1의 `cropRatios`, `ratioTolerance`.
-- Produces: `xCandidates(DB, photos)`; `photos`는 `{code,position,publishedMs,dhash,ratio}[]`, 결과는 `{found:Map<"code:position", {image,url,author,publishedAt,distance,shown}>, waiting:Map<code, 구간 안에서 아직 비교할 수 없는 X 사진 수>}`. `waiting`은 `xComparison.xWaiting`으로 나가고, 화면은 "X 같은 사진 없음" 대신 "X 사진 N장 아직 비교 전"을 보여 준다. `skipped:Map<code, 비교에서 빠진 사진 수>`(게시일 없음, 유형 미확인, 3:4·4:5가 아닌 비율)은 `cropSkipped`로 나가고 "잘린 사진 비교 제외 N장"으로 보인다. 검토 API의 `xComparison.candidates`는 여기에 `position`을 더한 배열이다.
+- Produces: `xCandidates(DB, photos)`; `photos`는 `{code,kind,position,publishedMs,dhash,ratio}[]`, 결과는 글 코드별 `compared`(비교한 X 사진 수)·`waiting`(아직 비교할 수 없는 X 사진 수)·`skipped`(잘린 사진 비교에서 빠진 인스타 사진 수)와 `found:Map<"code:position", {image,url,author,publishedAt,distance,shown}>`이다. 입력 사진에는 `kind`가 있어야 한다. API는 `xCompared`·`xWaiting`·`cropSkipped`로 내보내고, 화면은 비교한 범위를 적는다: "사진 2장을 X 사진 63장과 비교 · 일치 없음".
 
 - [ ] **Step 1: 실패하는 테스트 작성** — `tests/instagram-x-candidates.test.mjs`
 
@@ -270,18 +270,19 @@ const halves=hash=>[parseInt(hash.slice(0,8),16)|0,parseInt(hash.slice(8),16)|0]
 const bitCount=n=>{n-=(n>>>1)&0x55555555;n=(n&0x33333333)+((n>>>2)&0x33333333);return Math.imul((n+(n>>>4))&0x0f0f0f0f,0x01010101)>>>24;};
 
 // Computed on read, so an X photo collected after the Instagram post appears without rematching.
-// waiting: X photos in a post's window that cannot be compared yet. skipped: its photos left out (no date, not surely a photo, or
+// compared, waiting: X photos in a post's window that were compared, and cannot be compared yet. skipped: its photos left out (no date, not surely a photo, or
 // not in a ratio Instagram crops to). With either, "no candidate" does not mean "compared with everything".
 export async function xCandidates(DB,photos){
  const all=photos.map(p=>({...p,column:Object.keys(cropRatios).find(name=>Math.abs(p.ratio-cropRatios[name])<ratioTolerance)})),usable=p=>p.kind==='image'&&p.column&&Number.isFinite(p.publishedMs);
  const wanted=all.filter(usable),skipped=new Map();for(const p of all)if(!usable(p))skipped.set(p.code,(skipped.get(p.code)??0)+1);
- const posts=[...Map.groupBy(wanted,p=>p.code).values()],found=new Map(),waiting=new Map();if(!posts.length)return {found,waiting,skipped};
+ const posts=[...Map.groupBy(wanted,p=>p.code).values()],found=new Map(),compared=new Map(),waiting=new Map();if(!posts.length)return {found,compared,waiting,skipped};
  const windows=await DB.batch(posts.map(([{publishedMs}])=>DB.prepare(`SELECT p.author,p.published_at,p.canonical_url,m.url,COALESCE(f.confirmed_hash,f.hash) AS photo_group,f.crop_3_4,f.crop_4_5
   FROM x_review_posts p CROSS JOIN x_review_media m ON m.post_id=p.id AND m.kind='image' LEFT JOIN x_fingerprints f ON f.url=m.url
   WHERE p.published_ms BETWEEN ? AND ? ORDER BY p.published_ms,p.id,m.position`).bind(publishedMs-windowMs,publishedMs+windowMs)));
  // The closest X photos of each Instagram photo; more than one only when they tie.
  const nearest=posts.flatMap((group,i)=>{
-  const rows=windows[i].results.filter(x=>x.crop_3_4&&x.crop_4_5),left=new Set(windows[i].results.map(x=>x.url)).size-new Set(rows.map(x=>x.url)).size;
+  const rows=windows[i].results.filter(x=>x.crop_3_4&&x.crop_4_5),count=new Set(rows.map(x=>x.url)).size,left=new Set(windows[i].results.map(x=>x.url)).size-count;
+  compared.set(group[0].code,count);
   if(left)waiting.set(group[0].code,left);
   const hashes=Object.fromEntries(Object.keys(cropRatios).map(name=>[name,rows.map(x=>halves(x[name]))]));
   return group.flatMap(photo=>{
@@ -290,7 +291,7 @@ export async function xCandidates(DB,photos){
    return ties.length?[{key:photo.code+':'+photo.position,distance,rows,ties}]:[];
   });
  });
- if(!nearest.length)return {found,waiting,skipped};
+ if(!nearest.length)return {found,compared,waiting,skipped};
  // The feed shows one photo of each group as long as any post holding it is eligible (x_photo_rows), whichever post that is.
  const groups=new Set();for(const {rows,ties} of nearest)for(const n of ties)groups.add(rows[n].photo_group);
  const shown=new Set((await DB.prepare(`SELECT DISTINCT COALESCE(f.confirmed_hash,f.hash) AS photo_group FROM json_each(?) g CROSS JOIN x_fingerprints f INDEXED BY x_review_effective_hash ON COALESCE(f.confirmed_hash,f.hash)=g.value
@@ -299,7 +300,7 @@ export async function xCandidates(DB,photos){
   const x=rows[ties.find(n=>shown.has(rows[n].photo_group))??ties[0]];
   found.set(key,{image:x.url,url:x.canonical_url,author:x.author,publishedAt:x.published_at,distance,shown:shown.has(x.photo_group)});
  }
- return {found,waiting,skipped};
+ return {found,compared,waiting,skipped};
 }
 ```
 
@@ -319,10 +320,10 @@ import {xCandidates} from './instagram-x-candidates.mjs';
 
 ```js
   // Candidates are a hint: the review list and the automatic matches must not depend on them.
-  let candidates=new Map(),candidatesFailed=false;
-  try{candidates=await xCandidates(DB,photos.flatMap(p=>{const f=rowsByUrl.get(p.url);return p.kind!=='image'||!f?.dhash||f.x_image?[]:[{code:p.code,position:p.position,publishedMs:p.publishedMs,dhash:f.dhash,ratio:f.width/f.height}];}));}
+  let candidates=new Map(),xCompared=new Map(),xWaiting=new Map(),cropSkipped=new Map(),candidatesFailed=false;
+  try{({found:candidates,compared:xCompared,waiting:xWaiting,skipped:cropSkipped}=await xCandidates(DB,photos.flatMap(p=>{const f=rowsByUrl.get(p.url);return p.video||!f?.dhash||f.x_image?[]:[{code:p.code,kind:p.kind,position:p.position,publishedMs:p.publishedMs,dhash:f.dhash,ratio:f.width/f.height}];})));}
   catch(error){candidatesFailed=true;console.warn(JSON.stringify({event:'instagram_x_candidates',status:'failed',error:String(error?.message).slice(0,200)}));}
-  const byCode=new Map(rows.map(r=>[r.code,{photos:0,compared:0,waiting:0,failed:0,matches:[],candidates:[],...(candidatesFailed?{candidatesFailed}:{})}]));
+  const byCode=new Map(rows.map(r=>[r.code,{photos:0,compared:0,waiting:0,failed:0,matches:[],candidates:[],...(candidatesFailed?{candidatesFailed}:{}),...(xCompared.has(r.code)?{xCompared:xCompared.get(r.code)}:{}),...(xWaiting.has(r.code)?{xWaiting:xWaiting.get(r.code)}:{}),...(cropSkipped.has(r.code)?{cropSkipped:cropSkipped.get(r.code)}:{})}]));
   for(const p of photos){
     if(p.video)continue;const c=byCode.get(p.code),f=rowsByUrl.get(p.url),candidate=candidates.get(p.code+':'+p.position);c.photos++;
     if(candidate)c.candidates.push({position:p.position,...candidate});
@@ -412,17 +413,27 @@ git commit -m "feat: suggest X photos an Instagram photo may be cropped from"
 - [ ] **Step 1: 브라우저 검사 추가** — `scripts/check-instagram.mjs`에서 `Example_123`을 가져와 확인한 뒤, 화면 폭 반복문(`for(const width of [1440,390])`) 바로 다음이자 `피드에 표시`를 누르기 전에 넣는다. 이때 글은 미검토 상태다. 끝에서 넣은 행을 지운다.
 
 ```js
-{
- const post=JSON.parse(sqlite.prepare("SELECT data FROM instagram_review WHERE code='Example_123' AND status='pending'").get().data);
- const image=post.images[0],xImage='https://pbs.twimg.com/media/crop-check.jpg';
- sqlite.prepare("INSERT OR REPLACE INTO x_fingerprints(url,hash,dhash,width,height) VALUES(?,'crop-ig','0000000000000000',510,680)").run(image);
- sqlite.prepare('INSERT INTO posts VALUES(?,?)').run('x:990001',JSON.stringify({id:'x:990001',platformPostId:'990001',authorHandle:'cropcheck',canonicalUrl:'https://x.com/cropcheck/status/990001',publishedAt:post.publishedAt,media:[{kind:'image',previewUrl:xImage}]}));
- sqlite.prepare("INSERT INTO x_fingerprints(url,hash,dhash,width,height,crop_3_4,crop_4_5) VALUES(?,'crop-x','ffffffffffffffff',400,600,'0000000000000001','ffffffffffffffff')").run(xImage);
- await page.reload();const card=page.locator(`[data-review-id="Example_123"]`);
- await card.getByText('X 같은 사진 후보',{exact:true}).waitFor();
- assert.match(await card.innerText(),/X 같은 사진 후보 1장/);assert.match(await card.innerText(),/@cropcheck/);assert.match(await card.innerText(),/직접 비교해 주세요/);assert.doesNotMatch(await card.innerText(),/X 같은 사진 없음/);
- sqlite.prepare("DELETE FROM x_fingerprints WHERE url IN (?,?)").run(image,xImage);sqlite.prepare("DELETE FROM posts WHERE id='x:990001'").run();await page.reload();await page.waitForSelector('.review-card');
-}
+  {
+   const post=JSON.parse(sqlite.prepare("SELECT data FROM instagram_review WHERE code='Example_123' AND status='pending'").get().data);
+   const image=post.images[0],xImage='https://pbs.twimg.com/media/crop-check.jpg';
+   sqlite.prepare("INSERT OR REPLACE INTO x_fingerprints(url,hash,dhash,width,height) VALUES(?,'crop-ig','0000000000000000',510,680)").run(image);
+   sqlite.prepare('INSERT INTO posts VALUES(?,?)').run('x:990001',JSON.stringify({id:'x:990001',platformPostId:'990001',authorHandle:'cropcheck',canonicalUrl:'https://x.com/cropcheck/status/990001',publishedAt:post.publishedAt,media:[{kind:'image',previewUrl:xImage}]}));
+   sqlite.prepare("INSERT INTO x_fingerprints(url,hash,dhash,width,height,crop_3_4,crop_4_5) VALUES(?,'crop-x','ffffffffffffffff',400,600,NULL,NULL)").run(xImage);
+     sqlite.prepare("INSERT INTO x_fingerprints(url,hash,dhash,width,height) VALUES(?,'crop-ig2','00000000ffffffff',510,680)").run(post.images[1]);
+     sqlite.prepare("UPDATE posts SET data=json_set(data,'$.publishedAt','2020-01-01T00:00:00Z') WHERE id='x:990001'").run();await page.reload();await page.getByText(/전후 3일에 모은 X 사진 없음/).waitFor();
+     sqlite.prepare("UPDATE posts SET data=json_set(data,'$.publishedAt',?) WHERE id='x:990001'").run(post.publishedAt);
+     sqlite.prepare("UPDATE x_fingerprints SET crop_3_4='ffffffffffffffff',crop_4_5='ffffffffffffffff' WHERE url=?").run(xImage);
+     await page.reload();await page.getByText(/사진 2장을 X 사진 1장과 비교 · 일치 없음/).waitFor();
+     sqlite.prepare('DELETE FROM x_fingerprints WHERE url=?').run(post.images[1]);sqlite.prepare('UPDATE x_fingerprints SET crop_3_4=NULL,crop_4_5=NULL WHERE url=?').run(xImage);
+     await page.reload();const waiting=page.locator('[data-review-id="Example_123"]');await waiting.getByText(/X 사진 1장 아직 비교 전/).waitFor();assert.doesNotMatch(await waiting.innerText(),/일치 없음/);
+     sqlite.prepare("UPDATE instagram_review SET data=json_remove(data,'$.publishedAt')").run();await page.reload();await waiting.getByText(/잘린 사진 비교 제외 1장/).waitFor();assert.doesNotMatch(await waiting.innerText(),/일치 없음/);
+     sqlite.prepare("UPDATE instagram_review SET data=json_set(data,'$.publishedAt',?)").run(post.publishedAt);
+     sqlite.prepare("UPDATE x_fingerprints SET crop_3_4='0000000000000001',crop_4_5='ffffffffffffffff' WHERE url=?").run(xImage);
+   await page.reload();const card=page.locator(`[data-review-id="Example_123"]`);
+   await card.getByText('X 같은 사진 후보',{exact:true}).waitFor();
+   assert.match(await card.innerText(),/X 같은 사진 후보 1장/);assert.match(await card.innerText(),/@cropcheck/);assert.match(await card.innerText(),/직접 비교해 주세요/);assert.doesNotMatch(await card.innerText(),/일치 없음/);
+   sqlite.prepare("DELETE FROM x_fingerprints WHERE url IN (?,?)").run(image,xImage);sqlite.prepare("DELETE FROM posts WHERE id='x:990001'").run();await page.reload();await page.waitForSelector('.review-card');
+  }
 ```
 
 - [ ] **Step 2: 실패 확인**
@@ -433,7 +444,7 @@ Expected: FAIL, `X 같은 사진 후보` 대기 시간 초과. Playwright가 없
 - [ ] **Step 3: 구현** — `validation/instagram.js`
 
 ```js
-  return [x.matches.length?`X 같은 사진 ${x.matches.length}장`:null,x.candidates?.length?`X 같은 사진 후보 ${x.candidates.length}장`:null,x.candidatesFailed?'X 후보 확인 실패':null,x.matches.length||x.candidates?.length||x.candidatesFailed||x.waiting||x.failed?null:'X 같은 사진 없음',x.waiting?`X 비교 대기 ${x.waiting}/${x.photos}장`:null,x.failed?`X 비교 실패 ${x.failed}장`:null].filter(Boolean).join(' · ');
+  return [x.matches.length?`X 같은 사진 ${x.matches.length}장`:null,x.candidates?.length?`X 같은 사진 후보 ${x.candidates.length}장`:null,x.candidatesFailed?'X 후보 확인 실패':null,x.matches.length||x.candidates?.length||x.candidatesFailed||x.xWaiting||x.cropSkipped||x.waiting||x.failed?null:x.xCompared?`사진 ${x.photos}장을 X 사진 ${x.xCompared}장과 비교 · 일치 없음`:'게시일 전후 3일에 모은 X 사진 없음',x.xWaiting?`X 사진 ${x.xWaiting}장 아직 비교 전`:null,x.cropSkipped?`잘린 사진 비교 제외 ${x.cropSkipped}장`:null,x.waiting?`X 비교 대기 ${x.waiting}/${x.photos}장`:null,x.failed?`X 비교 실패 ${x.failed}장`:null].filter(Boolean).join(' · ');
 ```
 
 `card`에서 자동 일치를 앞에 두고 후보를 잇는다.

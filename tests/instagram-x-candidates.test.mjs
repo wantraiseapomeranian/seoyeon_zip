@@ -73,6 +73,12 @@ test('a photo left out of the cropped comparison is counted, whatever the reason
  assert.equal(await skipped(),undefined);assert.equal(await skipped({match:'https://pbs.twimg.com/media/9.jpg'}),undefined);
  assert.equal(await skipped({publishedAt:null}),1);assert.equal(await skipped({ratio:[600,600]}),1);assert.equal(await skipped({kind:'unknown'}),1);assert.equal(await skipped({kind:'video'}),undefined);
 });
+test('the number of X photos compared is reported, so an empty window is not a finished comparison',async()=>{
+ const d=setup();try{
+  assert.equal((await comparison(d)).xCompared,0);addX(d,1,{offset:4*86400_000,crop34:zero});assert.equal((await comparison(d)).xCompared,0);
+  addX(d,2,{crop34:bits(20)});addX(d,3);const found=await comparison(d);assert.equal(found.xCompared,1);assert.equal(found.xWaiting,1);
+ }finally{d.sqlite.close();}
+});
 test('X photos in the window that cannot be compared yet are counted, until their crops are filled in',async()=>{
  const d=setup();try{
   const url=addX(d,1);addX(d,2,{crop34:bits(20)});addX(d,3,{offset:4*86400_000});

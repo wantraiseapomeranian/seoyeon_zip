@@ -33,10 +33,10 @@ async function xComparison(DB,rows){
     for(const r of feed.results)shown.add(r.hash);
   }
   // Candidates are a hint: the review list and the automatic matches must not depend on them.
-  let candidates=new Map(),xWaiting=new Map(),cropSkipped=new Map(),candidatesFailed=false;
-  try{({found:candidates,waiting:xWaiting,skipped:cropSkipped}=await xCandidates(DB,photos.flatMap(p=>{const f=rowsByUrl.get(p.url);return p.video||!f?.dhash||f.x_image?[]:[{code:p.code,kind:p.kind,position:p.position,publishedMs:p.publishedMs,dhash:f.dhash,ratio:f.width/f.height}];})));}
+  let candidates=new Map(),xCompared=new Map(),xWaiting=new Map(),cropSkipped=new Map(),candidatesFailed=false;
+  try{({found:candidates,compared:xCompared,waiting:xWaiting,skipped:cropSkipped}=await xCandidates(DB,photos.flatMap(p=>{const f=rowsByUrl.get(p.url);return p.video||!f?.dhash||f.x_image?[]:[{code:p.code,kind:p.kind,position:p.position,publishedMs:p.publishedMs,dhash:f.dhash,ratio:f.width/f.height}];})));}
   catch(error){candidatesFailed=true;console.warn(JSON.stringify({event:'instagram_x_candidates',status:'failed',error:String(error?.message).slice(0,200)}));}
-  const byCode=new Map(rows.map(r=>[r.code,{photos:0,compared:0,waiting:0,failed:0,matches:[],candidates:[],...(candidatesFailed?{candidatesFailed}:{}),...(xWaiting.has(r.code)?{xWaiting:xWaiting.get(r.code)}:{}),...(cropSkipped.has(r.code)?{cropSkipped:cropSkipped.get(r.code)}:{})}]));
+  const byCode=new Map(rows.map(r=>[r.code,{photos:0,compared:0,waiting:0,failed:0,matches:[],candidates:[],...(candidatesFailed?{candidatesFailed}:{}),...(xCompared.has(r.code)?{xCompared:xCompared.get(r.code)}:{}),...(xWaiting.has(r.code)?{xWaiting:xWaiting.get(r.code)}:{}),...(cropSkipped.has(r.code)?{cropSkipped:cropSkipped.get(r.code)}:{})}]));
   for(const p of photos){
     if(p.video)continue;const c=byCode.get(p.code),f=rowsByUrl.get(p.url),candidate=candidates.get(p.code+':'+p.position);c.photos++;
     if(candidate)c.candidates.push({position:p.position,...candidate});
