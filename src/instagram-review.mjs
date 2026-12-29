@@ -2,6 +2,7 @@ import {requireActor,auditFailure} from './review-audit.mjs';
 import {decideInstagram} from './review-mutations.mjs';
 import {normalize,importInstagram} from './instagram-import.mjs';
 import {instagramPreviewUrls} from './instagram-preview-urls.mjs';
+import {xCandidates} from './instagram-x-candidates.mjs';
 export {normalize};
 import {reviewFilters} from './review-filters.mjs';
 const statuses=['pending','kept','excluded','held'];
@@ -19,9 +20,9 @@ async function body(request) {
 // whether the feed shows it: only then is the Instagram copy hidden once kept.
 async function xComparison(DB,rows){
   const photos=rows.flatMap(r=>{const d=JSON.parse(r.data),images=d.images?.length?d.images:(d.image?[d.image]:[]);
-    return images.map((url,position)=>({code:r.code,position,url,video:d.media?.[position]?.kind==='video'}));});
+    return images.map((url,position)=>({code:r.code,position,url,publishedMs:Date.parse(d.publishedAt),kind:d.media?.[position]?.kind,video:d.media?.[position]?.kind==='video'}));});
   const urls=photos.filter(p=>!p.video).map(p=>p.url);
-  const {results}=urls.length?await DB.prepare("SELECT url,dhash IS NOT NULL AS compared,error,confirmed_hash,CASE WHEN json_extract(candidate_metadata_json,'$.origin')='instagram_auto_match' AND confirmed_hash IS NOT NULL THEN json_extract(candidate_metadata_json,'$.rightImageUrl') END AS x_image,json_extract(candidate_metadata_json,'$.distance') AS distance FROM x_fingerprints WHERE url IN (SELECT value FROM json_each(?))").bind(JSON.stringify(urls)).all():{results:[]};
+  const {results}=urls.length?await DB.prepare("SELECT url,dhash,width,height,dhash IS NOT NULL AS compared,error,confirmed_hash,CASE WHEN json_extract(candidate_metadata_json,'$.origin')='instagram_auto_match' AND confirmed_hash IS NOT NULL THEN json_extract(candidate_metadata_json,'$.rightImageUrl') END AS x_image,json_extract(candidate_metadata_json,'$.distance') AS distance FROM x_fingerprints WHERE url IN (SELECT value FROM json_each(?))").bind(JSON.stringify(urls)).all():{results:[]};
   const rowsByUrl=new Map(results.map(r=>[r.url,r])),matched=results.filter(r=>r.x_image);
   const posts=new Map(),shown=new Set();
   if(matched.length){
@@ -31,9 +32,14 @@ async function xComparison(DB,rows){
     for(const r of x.results)if(!posts.has(r.url))posts.set(r.url,r);
     for(const r of feed.results)shown.add(r.hash);
   }
-  const byCode=new Map(rows.map(r=>[r.code,{photos:0,compared:0,waiting:0,failed:0,matches:[]}]));
+  // Candidates are a hint: the review list and the automatic matches must not depend on them.
+  let candidates=new Map(),candidatesFailed=false;
+  try{candidates=await xCandidates(DB,photos.flatMap(p=>{const f=rowsByUrl.get(p.url);return p.kind!=='image'||!f?.dhash||f.x_image?[]:[{code:p.code,position:p.position,publishedMs:p.publishedMs,dhash:f.dhash,ratio:f.width/f.height}];}));}
+  catch(error){candidatesFailed=true;console.warn(JSON.stringify({event:'instagram_x_candidates',status:'failed',error:String(error?.message).slice(0,200)}));}
+  const byCode=new Map(rows.map(r=>[r.code,{photos:0,compared:0,waiting:0,failed:0,matches:[],candidates:[],...(candidatesFailed?{candidatesFailed}:{})}]));
   for(const p of photos){
-    if(p.video)continue;const c=byCode.get(p.code),f=rowsByUrl.get(p.url);c.photos++;
+    if(p.video)continue;const c=byCode.get(p.code),f=rowsByUrl.get(p.url),candidate=candidates.get(p.code+':'+p.position);c.photos++;
+    if(candidate)c.candidates.push({position:p.position,...candidate});
     if(f?.x_image){const post=posts.get(f.x_image);c.compared++;c.matches.push({position:p.position,image:f.x_image,url:post?.canonical_url??null,author:post?.author??null,publishedAt:post?.published_at??null,distance:f.distance,shown:shown.has(f.confirmed_hash)});}
     else if(f?.compared)c.compared++;
     else if(f?.error==='perceptual_failed')c.failed++;

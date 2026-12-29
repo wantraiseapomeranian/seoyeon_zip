@@ -10,18 +10,29 @@ const twitterImage='https://pbs.twimg.com/';
 // on production (2026-11-18, Cloudflare's 680px shrink) the 17 real copies were 0-5 and 7, and the closest different photo was 11 away.
 // Video thumbnails pair only with video thumbnails from posts within 3 days: on production (2026-11-29) all 16 such pairs within 6 bits
 // were the same video and the next were 11+ apart, while without the window two fansign videos 20 days apart came within 5.
-const nearX=4,autoX=3,nearInstagram=7,ratioTolerance=.02,videoWindowMs=3*86400_000;
+const nearX=4,autoX=3,nearInstagram=7,videoWindowMs=3*86400_000;
+export const ratioTolerance=.02;
+// Instagram copies are often cut to these ratios; see src/instagram-x-candidates.mjs.
+export const cropRatios={crop_3_4:.75,crop_4_5:.8};
 const videoKinds="('video','gif')";
-function dhashOf({width,height,data}){
- const lum=(x,y)=>{const i=(Math.min(height-1,Math.floor(y*height/8))*width+Math.min(width-1,Math.floor(x*width/9)))*4;return data[i]*.299+data[i+1]*.587+data[i+2]*.114;};
+// Hashes a window of the picture; the whole picture by default.
+function dhashOf({width,height,data},left=0,top=0,w=width,h=height){
+ const lum=(x,y)=>{const i=((top+Math.min(h-1,Math.floor(y*h/8)))*width+left+Math.min(w-1,Math.floor(x*w/9)))*4;return data[i]*.299+data[i+1]*.587+data[i+2]*.114;};
  let dhash=0n;for(let y=0;y<8;y++)for(let x=0;x<8;x++)dhash=(dhash<<1n)|BigInt(lum(x,y)>lum(x+1,y));
  return dhash.toString(16).padStart(16,'0');
+}
+export function cropHashes(picture){
+ const {width,height}=picture,ratio=width/height;
+ return Object.fromEntries(Object.entries(cropRatios).map(([name,target])=>{
+  const w=ratio>target?Math.round(height*target):width,h=ratio>target?height:Math.round(width/target);
+  return [name,dhashOf(picture,Math.floor((width-w)/2),Math.floor((height-h)/2),w,h)];
+ }));
 }
 const closest=(candidates,fp,limit)=>{let best=null;for(const f of candidates){if(Math.abs(f.width/f.height-fp.width/fp.height)>=ratioTolerance)continue;const distance=hamming(f.dhash,fp.dhash);if(distance<=limit&&(!best||distance<best.distance))best={...f,distance};}return best;};
 const matchEvidence=(instagram,x,distance)=>JSON.stringify({schemaVersion:1,origin:'instagram_auto_match',generatedAt:new Date().toISOString(),leftImageUrl:instagram.url,rightImageUrl:x.url,algorithm:'dhash',algorithmVersion:'dhash-luma-9x8-v1',hashBits:64,distance,threshold:nearInstagram,aspectRatioTolerance:ratioTolerance,leftWidth:instagram.width,leftHeight:instagram.height,rightWidth:x.width,rightHeight:x.height,leftDhash:instagram.dhash,rightDhash:x.dhash,rightHash:x.hash});
 const fingerprintRow=(DB,url,fp,near)=>{
  const evidence=near?JSON.stringify({schemaVersion:1,origin:'candidate_generation',generatedAt:new Date().toISOString(),leftImageUrl:url,rightImageUrl:near.url,algorithm:'dhash',algorithmVersion:'dhash-luma-9x8-v1',hashBits:64,sampleWidth:9,sampleHeight:8,distance:hamming(fp.dhash,near.dhash),threshold:nearX,aspectRatioTolerance:ratioTolerance,leftAspectRatio:fp.width/fp.height,rightAspectRatio:near.width/near.height,leftWidth:fp.width,leftHeight:fp.height,rightWidth:near.width,rightHeight:near.height,leftDhash:fp.dhash,rightDhash:near.dhash,leftHash:fp.hash,rightHash:near.hash}):null;
- return DB.prepare('INSERT INTO x_fingerprints(url,hash,dhash,width,height,near_url,candidate_metadata_json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET hash=excluded.hash,dhash=excluded.dhash,width=excluded.width,height=excluded.height,near_url=excluded.near_url,candidate_metadata_json=excluded.candidate_metadata_json,error=NULL').bind(url,fp.hash,fp.dhash,fp.width,fp.height,near?.url??null,evidence);
+ return DB.prepare('INSERT INTO x_fingerprints(url,hash,dhash,width,height,near_url,candidate_metadata_json,crop_3_4,crop_4_5) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET hash=excluded.hash,dhash=excluded.dhash,width=excluded.width,height=excluded.height,near_url=excluded.near_url,candidate_metadata_json=excluded.candidate_metadata_json,crop_3_4=excluded.crop_3_4,crop_4_5=excluded.crop_4_5,error=NULL').bind(url,fp.hash,fp.dhash,fp.width,fp.height,near?.url??null,evidence,fp.crop_3_4??null,fp.crop_4_5??null);
 };
 const failedRow=(DB,url)=>DB.prepare("INSERT INTO x_fingerprints(url,error,next_check) VALUES(?,'image_check_failed',unixepoch()+86400) ON CONFLICT(url) DO UPDATE SET error=excluded.error,next_check=excluded.next_check").bind(url);
 // Instagram's signed addresses cannot be resized, so the Images binding shrinks the photo to X's 680px "small" size before decoding:
@@ -49,7 +60,7 @@ export async function fingerprint(url){
  if(!response.ok)throw Error('image_http_'+response.status);
  const bytes=await limitedBody(response,2_000_000);
  const decoded=jpeg.decode(bytes,{useTArray:true,maxResolutionInMP:1,maxMemoryUsageInMB:32,tolerantDecoding:false});
- return {hash,dhash:dhashOf(decoded),width:decoded.width,height:decoded.height,version:2};
+ return {hash,dhash:dhashOf(decoded),width:decoded.width,height:decoded.height,version:2,...cropHashes(decoded)};
 }
 async function limitedBody(response,limit){
  const chunks=[];let size=0;const reader=response.body.getReader();

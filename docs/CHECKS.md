@@ -55,6 +55,7 @@ Windows의 `workerd.exe`는 OS 서명 정책 때문에 `spawn UNKNOWN`으로 차
 ## 변경에 따라 추가할 기존 검사
 
 - `check-review-filters.mjs`: X·Instagram 검토 필터·페이지·계정·초기화·너비. 로컬 Chrome/모의 응답.
+- `check-instagram-candidates-runtime.mjs --local`: 로컬 workerd/D1에서 인스타 검토 목록의 X 후보 비교 시간을 잰다. 시간 기준이 있어 다른 검사와 동시에 실행하지 않는다.
 - `check-youtube.mjs`: 로컬 API/메모리 DB. 포트 4198을 사용하며 일부 요청이 실제 `fetch`로 나갈 수 있으므로 릴리스 목록에 넣지 않았다.
 - `check-public-runtime.mjs`, `check-public-limit-runtime.mjs`: 별도 로컬 Worker 필요. 후자는 요청 제한 상태를 소진한다.
 - `check-x-quality.mjs`: `.local/x-quality-posts.json`, `.local/x-quality-backfill.sql` 입력 필요.
