@@ -22,6 +22,7 @@ export function testDatabase({beforeYouTubeCategories=false,beforeYouTubeScope=f
   sqlite.exec(readFileSync(new URL('../../migrations/0038_x_kind_overrides.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../../migrations/0039_instagram_covers.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../../migrations/0040_instagram_cover_recovery.sql',import.meta.url),'utf8'));
+  sqlite.exec(readFileSync(new URL('../../migrations/0041_x_crop_hashes.sql',import.meta.url),'utf8'));
   const DB={
     prepare(sql) {
       return {sql,args:[],bind(...args){this.args=args;return this;},

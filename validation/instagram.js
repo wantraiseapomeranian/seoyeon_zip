@@ -13,11 +13,11 @@ function link(url,text,className){const n=el('a',text,className);n.href=url;n.ta
 // Maintenance compares photos with X before review; videos are not compared.
 function xSummary(x){
   if(!x?.photos)return null;
-  return [x.matches.length?`X 같은 사진 ${x.matches.length}장`:x.waiting||x.failed?null:'X 같은 사진 없음',x.waiting?`X 비교 대기 ${x.waiting}/${x.photos}장`:null,x.failed?`X 비교 실패 ${x.failed}장`:null].filter(Boolean).join(' · ');
+  return [x.matches.length?`X 같은 사진 ${x.matches.length}장`:null,x.candidates?.length?`X 같은 사진 후보 ${x.candidates.length}장`:null,x.candidatesFailed?'X 후보 확인 실패':null,x.matches.length||x.candidates?.length||x.candidatesFailed||x.xWaiting||x.cropSkipped||x.waiting||x.failed?null:x.xCompared?`사진 ${x.photos}장을 X 사진 ${x.xCompared}장과 비교 · 일치 없음`:'게시일 전후 3일에 모은 X 사진 없음',x.xWaiting?`X 사진 ${x.xWaiting}장 아직 비교 전`:null,x.cropSkipped?`잘린 사진 비교 제외 ${x.cropSkipped}장`:null,x.waiting?`X 비교 대기 ${x.waiting}/${x.photos}장`:null,x.failed?`X 비교 실패 ${x.failed}장`:null].filter(Boolean).join(' · ');
 }
 function card(p){
   const article=el('article',null,'review-card');article.dataset.reviewId=p.code;
-  const images=p.images?.length?p.images:(p.image?[p.image]:[]),matches=p.xComparison?.matches??[];
+  const images=p.images?.length?p.images:(p.image?[p.image]:[]),matches=[...(p.xComparison?.matches??[]),...(p.xComparison?.candidates??[]).map(c=>({...c,candidate:true}))];
   const pictures=el('div',null,'review-pictures'),comparison=el('section',null,'photo-comparison');comparison.setAttribute('aria-label','X 같은 사진 비교');
   const gallery=window.reviewGallery(images.map((src,i)=>({src,url:p.url,kind:p.media?.find(m=>m.previewUrl===src)?.kind,alt:(p.author||'인스타그램')+' 사진 '+(i+1)})),{label:'게시물 사진',onChange:()=>renderComparison()});
   pictures.append(gallery.element,comparison);
@@ -25,9 +25,9 @@ function card(p){
     const current=matches.filter(m=>m.position===gallery.index);
     pictures.classList.toggle('has-comparison',current.length>0);comparison.hidden=!current.length;comparison.replaceChildren();if(!current.length)return;
     const info=el('div',null,'comparison-info'),other=window.reviewGallery(current.map(m=>({src:m.image,url:m.url??m.image,alt:'@'+(m.author||'X')+' 같은 사진'})),{label:'X 사진',onChange:show});
-    comparison.append(el('p','X 같은 사진','comparison-heading'),other.element,info);show(0);
+    comparison.append(el('p',current[0].candidate?'X 같은 사진 후보':'X 같은 사진','comparison-heading'),other.element,info);show(0);
     function show(i){const m=current[i];info.replaceChildren(el('strong','@'+(m.author||'작성자 미상')),...(m.publishedAt?[el('span',new Date(m.publishedAt).toLocaleDateString('ko-KR'))]:[]),
-      el('span',m.shown?(p.status==='kept'?'X 글이 피드에 표시 중 · 이 사진은 자동으로 숨겨져요':'X 글이 피드에 표시 중 · 표시해도 이 사진은 자동으로 숨겨져요'):'X 글이 피드에서 숨겨져 있어 이 사진은 표시돼요'),
+      el('span',m.candidate?(m.shown?'X 쪽 사진이 피드에 표시 중 · 자동으로 숨기지 않으니 직접 비교해 주세요':'X 쪽 사진은 피드에서 숨겨져 있어요 · 직접 비교해 주세요'):m.shown?(p.status==='kept'?'X 글이 피드에 표시 중 · 이 사진은 자동으로 숨겨져요':'X 글이 피드에 표시 중 · 표시해도 이 사진은 자동으로 숨겨져요'):'X 글이 피드에서 숨겨져 있어 이 사진은 표시돼요'),
       el('span','차이값 '+m.distance),...(m.url?[link(m.url,'원문 보기','review-link')]:[]));}
   }
   if(matches.length)gallery.select(matches[0].position,false);renderComparison();

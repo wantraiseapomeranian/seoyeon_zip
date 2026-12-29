@@ -121,11 +121,11 @@ test('a photo awaiting review is compared with X first, the review card names th
  const d=setup({images:[]});try{
   d.sqlite.prepare('INSERT INTO instagram_review(code,data,status,imported_at) VALUES(?,?,?,?)').run('Pend_123',JSON.stringify({author:'ig.author',url:'https://www.instagram.com/p/Pend_123/',images:[ig('same'),ig('other'),ig('clip')],media:[{kind:'image',previewUrl:ig('same')},{kind:'image',previewUrl:ig('other')},{kind:'video',previewUrl:ig('clip')}]}),'pending','2026-09-10');
   const review=async()=>(await (await handleInstagramReview(new Request('https://example.test/api/admin/instagram?status=all'),{DB:d.DB})).json()).items[0].xComparison;
-  assert.deepEqual(await review(),{photos:2,compared:0,waiting:2,failed:0,matches:[]});
+  assert.deepEqual(await review(),{photos:2,compared:0,waiting:2,failed:0,matches:[],candidates:[]});
   await withFetch(files,()=>runs(d,6));
   const x=row(d,xUrl),{matches,...counts}=await review();
   assert.equal(row(d,ig('same')).confirmed_hash,x.hash);assert.equal(row(d,ig('clip')).dhash,null);
-  assert.deepEqual(counts,{photos:2,compared:2,waiting:0,failed:0});
+  assert.deepEqual(counts,{photos:2,compared:2,waiting:0,failed:0,candidates:[],cropSkipped:1});
   assert.equal(matches.length,1);assert.ok(matches[0].distance<=7);
   assert.deepEqual({...matches[0],distance:0},{position:0,image:xUrl,url:'https://x.com/first/status/1',author:'first',publishedAt:'2026-09-10T00:00:00.000Z',distance:0,shown:true});
   assert.ok(!(await readFeed(d.DB,new URLSearchParams())).posts.some(p=>p.platform==='instagram'));
