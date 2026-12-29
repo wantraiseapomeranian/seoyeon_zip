@@ -484,7 +484,7 @@ git commit -m "feat: show possible cropped copies in the Instagram review"
 
 - [ ] **Step 1: 작성.** 계산과 적용을 나눈다. 기본 실행은 읽고 계산해 배치 파일과 통계를 남긴다. `--apply 해시`는 새로 계산하지 않고, 계산 때 출력한 해시와 내용이 일치하는 배치만 쓴다. 미완료·실패가 있거나 불일치가 한도(대상의 1%, 최소 10건)를 넘은 배치는 적용을 거부한다. 불일치한 행은 배치에 넣지 않는다.
 
-저장된 지문을 만든 `fingerprint()`를 그대로 써서 원본의 SHA-256과 small의 dHash가 모두 저장된 값과 같은 사진만 배치에 넣는다. 2026-12-29에 60장(34.5MB)을 대조해 4.4초에 모두 일치했으므로 약 5,700장도 한 번에 처리할 수 있다.
+저장된 지문을 만든 `fingerprint()`를 그대로 써서 원본의 SHA-256이 저장된 값과 같은 사진만 배치에 넣는다. 처음에는 small의 dHash까지 같아야 했지만, 첫 계산에서 101장이 한도(57장)를 넘어 멈췄다. 확인하니 101장 모두 원본은 같고 X가 small을 1픽셀 크게 다시 만든 것이어서, 사용자 승인으로 원본 일치만 요구하고 그런 사진 수는 `rerendered`로 센다. 2026-12-29에 60장(34.5MB)을 대조해 4.4초에 모두 일치했으므로 약 5,700장도 한 번에 처리할 수 있다.
 
 ```js
 // Fills crop_3_4 / crop_4_5 for X photos fingerprinted before migration 0041.
@@ -510,14 +510,15 @@ async function compute(){
   writeFileSync(partial,text);renameSync(partial,batchFile);return {batch,digest:digestOf(text)};
  };
  await Promise.all(Array.from({length:8},async()=>{while(next<todo.length&&Date.now()-start<limitMs){const row=todo[next++];try{
-   // The function that made the stored fingerprint: the original must have the same SHA-256 and the small size the same dHash.
+   // The original must have the stored SHA-256. The small size may differ: X re-renders it, on 2026-12-29 one pixel larger for 101
+   // photos whose originals were unchanged, which moves the whole-image dHash a little. Those are counted as rerendered.
    const {hash,dhash,crop_3_4,crop_4_5}=await fingerprint(row.url);
-   if(hash!==row.hash||dhash!==row.dhash)mismatched.push(row.url);else kept.push({...row,crop_3_4,crop_4_5});
+   if(hash!==row.hash)mismatched.push(row.url);else kept.push({...row,crop_3_4,crop_4_5,...(dhash===row.dhash?{}:{rerendered:true})});
   }catch(error){failed.push(row.url+' '+error.message);}
   if(++processed%500===0)save();}}));
  return save();
 }
-const summary=b=>({createdAt:b.createdAt,total:b.total,ready:b.rows.length,unfinished:b.unfinished,failed:b.failed.length,mismatched:b.mismatched.length});
+const summary=b=>({createdAt:b.createdAt,total:b.total,ready:b.rows.length,rerendered:b.rows.filter(r=>r.rerendered).length,unfinished:b.unfinished,failed:b.failed.length,mismatched:b.mismatched.length});
 function apply(digest){
  // Read once: the bytes that are checked are the bytes that are applied, whatever happens to the file afterwards.
  const text=read();if(!text)throw Error('먼저 계산을 실행하세요.');
