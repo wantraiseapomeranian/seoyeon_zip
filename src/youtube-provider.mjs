@@ -47,7 +47,7 @@ export async function fetchYouTubeVideos(env,ids,options={}){
  for(const item of data.items){
   if(!youtubeId(item.id)||!ids.includes(item.id)||seen.has(item.id))throw youtubeError('invalid_response');seen.add(item.id);
   try{
-   if(options.skipInvalid&&[item.status?.privacyStatus,item.status?.uploadStatus].some(value=>typeof value!=='string'))throw youtubeError('invalid_response');
+   if(options.skipInvalid&&!(['public','unlisted','private'].includes(item.status?.privacyStatus)&&['uploaded','processed','failed','rejected','deleted'].includes(item.status?.uploadStatus)))throw youtubeError('invalid_response');
    if(item.status?.privacyStatus!=='public'||!['processed','uploaded'].includes(item.status?.uploadStatus))continue;
    const s=item.snippet;if(!s||typeof s.title!=='string'||typeof s.channelTitle!=='string'||typeof s.channelId!=='string'||!Number.isFinite(Date.parse(s.publishedAt)))throw youtubeError('invalid_response');
    let thumbnailUrl=null;for(const key of ['high','medium','default']){try{const u=new URL(s.thumbnails?.[key]?.url);if(u.protocol==='https:'&&['i.ytimg.com','i9.ytimg.com'].includes(u.hostname)&&!u.username&&!u.password&&!u.port){thumbnailUrl=u.href;break;}}catch{}}

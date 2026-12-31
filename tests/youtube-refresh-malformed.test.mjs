@@ -14,7 +14,7 @@ const setup=t=>{
 };
 const empty=async()=>Response.json({items:[]});
 
-for(const [name,broken] of [['duration',video(bad,'bad')],['snippet',{...video(bad),snippet:null}],['status',{...video(bad),status:undefined}],['upload status',{...video(bad),status:{privacyStatus:'public'}}]])test(`refresh skips a video with a malformed ${name} and keeps its stored state`,async t=>{
+for(const [name,broken] of [['duration',video(bad,'bad')],['snippet',{...video(bad),snippet:null}],['status',{...video(bad),status:undefined}],['upload status',{...video(bad),status:{privacyStatus:'public'}}],['empty privacy status',{...video(bad),status:{privacyStatus:'',uploadStatus:'processed'}}],['unknown upload status',{...video(bad),status:{privacyStatus:'public',uploadStatus:'unexpected'}}]])test(`refresh skips a video with a malformed ${name} and keeps its stored state`,async t=>{
  const {env,now,row,control}=setup(t),before=row(bad);
  assert.equal((await refreshYouTube(env,{now,fetcher:async()=>Response.json({items:[broken,video(good)]})})).status,'ok');
  assert.deepEqual(row(bad),before);
@@ -54,5 +54,13 @@ test('an HTTP failure with an unreadable body still pauses collection briefly',a
   const {env,now,control}=setup(t);
   assert.equal((await refreshYouTube(env,{now,fetcher:async()=>new Response(body,{status})})).error,code);
   assert.equal(control().blocked_until,now+300);
+ }
+});
+
+test('refresh still hides videos that YouTube reports as private or removed',async t=>{
+ for(const status of [{privacyStatus:'private',uploadStatus:'processed'},{privacyStatus:'unlisted',uploadStatus:'processed'},...['deleted','failed','rejected'].map(uploadStatus=>({privacyStatus:'public',uploadStatus}))]){
+  const {env,now,row,control}=setup(t);
+  await refreshYouTube(env,{now,fetcher:async()=>Response.json({items:[{...video(bad),status},video(good)]})});
+  assert.equal(row(bad).availability,'unavailable');assert.equal(row(bad).metadata_json,null);assert.equal(control().last_error_code,null);
  }
 });
