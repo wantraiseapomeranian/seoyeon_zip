@@ -25,11 +25,12 @@ export async function youtubeRequest(env,resource,params,{fetcher=fetch,budget='
   const response=await fetcher(url.href,{headers:{'x-goog-api-key':env.YOUTUBE_API_KEY},signal:controller.signal,redirect:'manual'});
   if(response.status>=300&&response.status<400){await response.body?.cancel();throw youtubeError('provider_failure');}
   const reader=response.body?.getReader();let size=0;const chunks=[];
-  if(reader)while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2*1024*1024){await reader.cancel();throw youtubeError('response_too_large');}chunks.push(value);}
+  if(reader)while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2*1024*1024){await reader.cancel();if(response.ok)throw youtubeError('response_too_large');chunks.length=size=0;break;}chunks.push(value);}
   const bytes=new Uint8Array(size);let pos=0;for(const chunk of chunks){bytes.set(chunk,pos);pos+=chunk.byteLength;}
-  let data;try{data=JSON.parse(new TextDecoder().decode(bytes));}catch{throw youtubeError('invalid_response');}
-  if(!response.ok){const known=['quotaExceeded','dailyLimitExceeded','keyInvalid','accessNotConfigured','ipRefererBlocked','forbidden','API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','SERVICE_DISABLED'];const reasons=[...(data?.error?.errors||[]),...(data?.error?.details||[])].map(e=>e.reason).filter(r=>known.includes(r));console.warn('youtube_provider_error',JSON.stringify({resource,status:response.status,reasons}));const quota=data?.error?.errors?.some(e=>['quotaExceeded','dailyLimitExceeded'].includes(e.reason));throw youtubeError(quota?'quota_exceeded':response.status===429?'rate_limited':[401,403].includes(response.status)?'provider_access':'provider_failure');}
-  if(!Array.isArray(data.items)||data.items.length>50||data.nextPageToken!==undefined&&(typeof data.nextPageToken!=='string'||data.nextPageToken.length>2048))throw youtubeError('invalid_response');
+  // An error page without JSON is an outage; only a readable 401/403 proves an access problem.
+  let data;try{data=JSON.parse(new TextDecoder().decode(bytes));}catch{if(response.ok)throw youtubeError('invalid_response');}
+  if(!response.ok){const known=['quotaExceeded','dailyLimitExceeded','keyInvalid','accessNotConfigured','ipRefererBlocked','forbidden','API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','SERVICE_DISABLED'];const reasons=[...(data?.error?.errors||[]),...(data?.error?.details||[])].map(e=>e.reason).filter(r=>known.includes(r));console.warn('youtube_provider_error',JSON.stringify({resource,status:response.status,reasons}));const quota=data?.error?.errors?.some(e=>['quotaExceeded','dailyLimitExceeded'].includes(e.reason));throw youtubeError(quota?'quota_exceeded':response.status===429?'rate_limited':data&&[401,403].includes(response.status)?'provider_access':'provider_failure');}
+  if(!Array.isArray(data?.items)||data.items.length>50||data.items.some(item=>!item||typeof item!=='object')||data.nextPageToken!==undefined&&(typeof data.nextPageToken!=='string'||data.nextPageToken.length>2048))throw youtubeError('invalid_response');
   return data;
  }catch(error){if(error.status)throw error;console.warn('youtube_transport_error',JSON.stringify({resource,name:['TypeError','AbortError'].includes(error.name)?error.name:'other',aborted:controller.signal.aborted,keyFormatValid:/^AIza[A-Za-z0-9_-]{35}$/.test(env.YOUTUBE_API_KEY),reason:/Illegal invocation|this.*type|called on/i.test(error.message)?'invocation':/header|ByteString|character/i.test(error.message)?'header':/fetch|network|DNS/i.test(error.message)?'network':'other'}));throw youtubeError('provider_network');}finally{clearTimeout(timer);}
 }
@@ -45,8 +46,9 @@ export async function fetchYouTubeVideos(env,ids,options={}){
  const data=await youtubeRequest(env,'videos',{part:'snippet,contentDetails,status',id:[...new Set(ids)].join(',')},options),videos=[],invalidIds=[],seen=new Set();
  for(const item of data.items){
   if(!youtubeId(item.id)||!ids.includes(item.id)||seen.has(item.id))throw youtubeError('invalid_response');seen.add(item.id);
-  if(item.status?.privacyStatus!=='public'||!['processed','uploaded'].includes(item.status?.uploadStatus))continue;
   try{
+   if(options.skipInvalid&&[item.status?.privacyStatus,item.status?.uploadStatus].some(value=>typeof value!=='string'))throw youtubeError('invalid_response');
+   if(item.status?.privacyStatus!=='public'||!['processed','uploaded'].includes(item.status?.uploadStatus))continue;
    const s=item.snippet;if(!s||typeof s.title!=='string'||typeof s.channelTitle!=='string'||typeof s.channelId!=='string'||!Number.isFinite(Date.parse(s.publishedAt)))throw youtubeError('invalid_response');
    let thumbnailUrl=null;for(const key of ['high','medium','default']){try{const u=new URL(s.thumbnails?.[key]?.url);if(u.protocol==='https:'&&['i.ytimg.com','i9.ytimg.com'].includes(u.hostname)&&!u.username&&!u.password&&!u.port){thumbnailUrl=u.href;break;}}catch{}}
    // Scheduled premieres and ongoing broadcasts do not yet have a final duration.

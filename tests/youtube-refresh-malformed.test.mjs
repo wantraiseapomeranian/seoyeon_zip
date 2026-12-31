@@ -14,7 +14,7 @@ const setup=t=>{
 };
 const empty=async()=>Response.json({items:[]});
 
-for(const [name,broken] of [['duration',video(bad,'bad')],['snippet',{...video(bad),snippet:null}]])test(`refresh skips a video with a malformed ${name} and keeps its stored state`,async t=>{
+for(const [name,broken] of [['duration',video(bad,'bad')],['snippet',{...video(bad),snippet:null}],['status',{...video(bad),status:undefined}],['upload status',{...video(bad),status:{privacyStatus:'public'}}]])test(`refresh skips a video with a malformed ${name} and keeps its stored state`,async t=>{
  const {env,now,row,control}=setup(t),before=row(bad);
  assert.equal((await refreshYouTube(env,{now,fetcher:async()=>Response.json({items:[broken,video(good)]})})).status,'ok');
  assert.deepEqual(row(bad),before);
@@ -32,9 +32,9 @@ test('a skipped video recovers on the next refresh and clears the error',async t
  assert.equal((await readOperationsState(env)).youtube.status,'healthy');
 });
 
-test('an unreadable refresh response changes no video and does not stop collection',async t=>{
+for(const [name,response] of [['text',()=>new Response('not json')],['null',()=>new Response('null')],['null item',()=>Response.json({items:[null,video(good)]})]])test(`an unreadable refresh response (${name}) changes no video and does not stop collection`,async t=>{
  const {env,now,row,control}=setup(t),before=[row(bad),row(good)];
- assert.equal((await refreshYouTube(env,{now,fetcher:async()=>new Response('not json')})).error,'invalid_response');
+ assert.equal((await refreshYouTube(env,{now,fetcher:async()=>response()})).error,'invalid_response');
  assert.deepEqual([row(bad),row(good)],before);
  assert.equal(control().blocked_until,0);assert.equal(control().refresh_due_at,now+3600);assert.equal(control().last_error_code,'invalid_response');
  assert.equal((await collectYouTube(env,{now,fetcher:empty})).status,'ok');
@@ -46,4 +46,13 @@ test('a provider failure during refresh still pauses collection',async t=>{
  assert.equal((await refreshYouTube(env,{now,fetcher:async()=>{throw new TypeError('network');}})).error,'provider_network');
  assert.equal(control().blocked_until,now+300);
  assert.equal((await collectYouTube(env,{now,fetcher:empty})).status,'blocked');
+});
+
+test('an HTTP failure with an unreadable body still pauses collection briefly',async t=>{
+ const oversized='x'.repeat(2*1024*1024+1);
+ for(const [status,body,code] of [[502,'<html>','provider_failure'],[503,oversized,'provider_failure'],[429,'<html>','rate_limited'],[403,'<html>','provider_failure']]){
+  const {env,now,control}=setup(t);
+  assert.equal((await refreshYouTube(env,{now,fetcher:async()=>new Response(body,{status})})).error,code);
+  assert.equal(control().blocked_until,now+300);
+ }
 });
