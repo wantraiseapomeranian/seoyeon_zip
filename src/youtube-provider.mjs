@@ -42,16 +42,18 @@ function duration(value){
 }
 export async function fetchYouTubeVideos(env,ids,options={}){
  if(!Array.isArray(ids)||!ids.length||ids.length>50||!ids.every(youtubeId))throw youtubeError('invalid_input',400);
- const data=await youtubeRequest(env,'videos',{part:'snippet,contentDetails,status',id:[...new Set(ids)].join(',')},options),videos=[],seen=new Set();
+ const data=await youtubeRequest(env,'videos',{part:'snippet,contentDetails,status',id:[...new Set(ids)].join(',')},options),videos=[],invalidIds=[],seen=new Set();
  for(const item of data.items){
   if(!youtubeId(item.id)||!ids.includes(item.id)||seen.has(item.id))throw youtubeError('invalid_response');seen.add(item.id);
   if(item.status?.privacyStatus!=='public'||!['processed','uploaded'].includes(item.status?.uploadStatus))continue;
-  const s=item.snippet;if(!s||typeof s.title!=='string'||typeof s.channelTitle!=='string'||typeof s.channelId!=='string'||!Number.isFinite(Date.parse(s.publishedAt)))throw youtubeError('invalid_response');
-  let thumbnailUrl=null;for(const key of ['high','medium','default']){try{const u=new URL(s.thumbnails?.[key]?.url);if(u.protocol==='https:'&&['i.ytimg.com','i9.ytimg.com'].includes(u.hostname)&&!u.username&&!u.password&&!u.port){thumbnailUrl=u.href;break;}}catch{}}
-  // Scheduled premieres and ongoing broadcasts do not yet have a final duration.
-  const broadcast=['upcoming','live'].includes(s.liveBroadcastContent);
-  const durationSeconds=broadcast?0:duration(item.contentDetails?.duration);
-  videos.push({videoId:item.id,title:s.title.slice(0,1000),channelId:s.channelId,channelTitle:s.channelTitle.slice(0,500),publishedAt:new Date(s.publishedAt).toISOString(),thumbnailUrl,durationSeconds,...(broadcast||durationSeconds===0?{deferred:true}:{}),canonicalUrl:`https://www.youtube.com/watch?v=${item.id}`});
+  try{
+   const s=item.snippet;if(!s||typeof s.title!=='string'||typeof s.channelTitle!=='string'||typeof s.channelId!=='string'||!Number.isFinite(Date.parse(s.publishedAt)))throw youtubeError('invalid_response');
+   let thumbnailUrl=null;for(const key of ['high','medium','default']){try{const u=new URL(s.thumbnails?.[key]?.url);if(u.protocol==='https:'&&['i.ytimg.com','i9.ytimg.com'].includes(u.hostname)&&!u.username&&!u.password&&!u.port){thumbnailUrl=u.href;break;}}catch{}}
+   // Scheduled premieres and ongoing broadcasts do not yet have a final duration.
+   const broadcast=['upcoming','live'].includes(s.liveBroadcastContent);
+   const durationSeconds=broadcast?0:duration(item.contentDetails?.duration);
+   videos.push({videoId:item.id,title:s.title.slice(0,1000),channelId:s.channelId,channelTitle:s.channelTitle.slice(0,500),publishedAt:new Date(s.publishedAt).toISOString(),thumbnailUrl,durationSeconds,...(broadcast||durationSeconds===0?{deferred:true}:{}),canonicalUrl:`https://www.youtube.com/watch?v=${item.id}`});
+  }catch(error){if(!options.skipInvalid||error.message!=='invalid_response')throw error;invalidIds.push(item.id);}
  }
- return {videos,unavailableIds:ids.filter(id=>!videos.some(v=>v.videoId===id))};
+ return {videos,invalidIds,unavailableIds:ids.filter(id=>!invalidIds.includes(id)&&!videos.some(v=>v.videoId===id))};
 }
