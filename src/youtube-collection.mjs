@@ -72,10 +72,18 @@ export async function refreshYouTube(env,{now=Math.floor(Date.now()/1000),fetche
  const token=crypto.randomUUID(),claim=await DB.prepare('UPDATE youtube_control SET refresh_token=?,refresh_until=? WHERE id=1 AND refresh_until<=? AND refresh_due_at<=? AND blocked_until<=? RETURNING id').bind(token,now+90,now,now,now).first();if(!claim)return {status:'idle'};
  try{
   const ids=(await DB.prepare("SELECT video_id FROM youtube_videos WHERE metadata_fetched_at<=? OR (json_extract(metadata_json,'$.deferred')=1 AND metadata_fetched_at<=?) ORDER BY metadata_fetched_at,video_id LIMIT 50").bind(now-604800,now-3600).all()).results.map(r=>r.video_id);
-  const result=ids.length?await fetchYouTubeVideos(env,ids,{fetcher,now}):{videos:[],unavailableIds:[]};
+  const result=ids.length?await fetchYouTubeVideos(env,ids,{fetcher,now,skipInvalid:true}):{videos:[],invalidIds:[],unavailableIds:[]};
+  // Skipped videos keep their stored metadata and decision; the 30-day expiry still applies.
+  const skipped=result.invalidIds.length>0;if(skipped)console.warn('youtube_refresh_skipped',JSON.stringify({videoIds:result.invalidIds}));
   const guard=auditGuard(DB,'EXISTS(SELECT 1 FROM youtube_control WHERE id=1 AND refresh_token=? AND refresh_until>unixepoch())',[token]);
-  await DB.batch([guard.statement,...result.videos.map(v=>saveVideoStatement(DB,v,now)),...result.unavailableIds.map(id=>unavailableStatement(DB,id,now)),DB.prepare('UPDATE youtube_control SET refresh_token=NULL,refresh_until=0,refresh_due_at=?,last_refresh_at=?,last_error_code=NULL WHERE id=1 AND refresh_token=?').bind(now+(ids.length===50?300:3600),now,token),guard.cleanup]);return {status:'ok',count:ids.length};
- }catch(error){const code=await block(env,error,now);await DB.prepare('UPDATE youtube_control SET refresh_token=NULL,refresh_until=0,refresh_due_at=? WHERE id=1 AND refresh_token=?').bind(now+300,token).run();return {status:'failed',error:code};}
+  await DB.batch([guard.statement,...result.videos.map(v=>saveVideoStatement(DB,v,now)),...result.unavailableIds.map(id=>unavailableStatement(DB,id,now)),DB.prepare('UPDATE youtube_control SET refresh_token=NULL,refresh_until=0,refresh_due_at=?,last_refresh_at=?,last_error_code=? WHERE id=1 AND refresh_token=?').bind(now+(ids.length===50&&!skipped?300:3600),now,skipped?'invalid_response':null,token),guard.cleanup]);return {status:'ok',count:ids.length};
+ }catch(error){
+  // Unreadable video details are not a provider outage, so collection continues.
+  if(['invalid_response','response_too_large'].includes(error.message)){
+   await DB.prepare('UPDATE youtube_control SET last_error_code=?,refresh_token=NULL,refresh_until=0,refresh_due_at=? WHERE id=1 AND refresh_token=?').bind(error.message,now+3600,token).run();
+   return {status:'failed',error:error.message};
+  }
+  const code=await block(env,error,now);await DB.prepare('UPDATE youtube_control SET refresh_token=NULL,refresh_until=0,refresh_due_at=? WHERE id=1 AND refresh_token=?').bind(now+300,token).run();return {status:'failed',error:code};}
 }
 export async function youtubeStatus(env){
  const sources=(await env.DB.prepare('SELECT source_key,kind,enabled,backfill_handle,window_start,window_end,backfill_until,last_success_at,next_due_at,last_error_code,page_token IS NOT NULL AS partial FROM youtube_sources ORDER BY source_key').all()).results;

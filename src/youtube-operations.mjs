@@ -41,6 +41,8 @@ export async function readYouTubeOperations(env,now){
  else if(blocked&&['not_configured','provider_access'].includes(error))status='attention';
  else if(blocked&&error)status='retry';
  else if(sources.some(s=>bad.has(s.status)))status=sources.some(s=>s.status==='delayed')?'delayed':'retry';
+ // Only metadata refresh records these codes here, and it does not pause collection.
+ else if(['invalid_response','response_too_large'].includes(error))status='retry';
  else if(sources.some(s=>s.status==='running'))status='running';
  else if(sources.some(s=>s.status==='healthy'))status='healthy';
  else if(sources.length&&sources.every(s=>['disabled','completed'].includes(s.status)))status='disabled';
